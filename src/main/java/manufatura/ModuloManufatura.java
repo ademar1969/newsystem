@@ -245,6 +245,9 @@ public class ModuloManufatura extends JFrame {
         barra.add(botao("Descarte", this::descartarInsumo));
         barra.add(new JSeparator(SwingConstants.VERTICAL));
         barra.add(botao("Importar das notas de entrada", this::importarNotas));
+        barra.add(botao("Entrada por cupom / nota (XML, PDF ou chave)", () -> {
+            if (TelaEntradaDocumento.abrir(this, usuario)) recarregarAbaAtual();
+        }));
 
         tInsumos.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) carregarMovimentosInsumo();
@@ -538,6 +541,7 @@ public class ModuloManufatura extends JFrame {
     private void editarProduto(Produto atual) {
         Produto p = atual == null ? new Produto() : atual;
         JTextField cod = new JTextField(p.codigo, 12), desc = new JTextField(p.descricao, 30), estilo = new JTextField(p.estilo, 20),
+                sigla = new JTextField(p.sigla, 6),
                 vol = new JTextField(n3(p.volumeLote), 8), lpu = new JTextField(n3(p.litrosPorUnidade), 8),
                 rend = new JTextField(n2(p.rendimentoPct), 8), hh = new JTextField(n2(p.horasHomemLote), 8),
                 kwh = new JTextField(n2(p.kwhLote), 8), dFer = new JTextField(String.valueOf(p.diasFermentacao), 5),
@@ -563,17 +567,18 @@ public class ModuloManufatura extends JFrame {
         venda.add(escolher);
         venda.add(limpar);
         JCheckBox ativo = new JCheckBox("Ativo", p.ativo);
-        JPanel f = formulario(new String[]{"Código", "Descrição", "Estilo", "Volume do lote padrão (L)",
+        JPanel f = formulario(new String[]{"Código", "Descrição", "Estilo", "Sigla para o número do lote (ex.: PIL, LAG, CIT)", "Volume do lote padrão (L)",
                         "Litros por unidade de venda (ex.: barril 30 L = 30)", "Rendimento (% do volume que vira produto)",
                         "Horas homem por lote", "Energia por lote (kWh)", "Dias de fermentação", "Dias de maturação",
                         "Dias de quarentena", "Validade da cerveja (dias após o envase)", "Produto de venda (recebe o estoque)", "Observação", ""},
-                new JComponent[]{cod, desc, estilo, vol, lpu, rend, hh, kwh, dFer, dMat, dQua, dVal, venda, obs, ativo});
+                new JComponent[]{cod, desc, estilo, sigla, vol, lpu, rend, hh, kwh, dFer, dMat, dQua, dVal, venda, obs, ativo});
         if (JOptionPane.showConfirmDialog(this, f, atual == null ? "Novo produto fabricado" : "Alterar produto fabricado",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
         try {
             p.codigo = cod.getText();
             p.descricao = desc.getText();
             p.estilo = estilo.getText();
+            p.sigla = sigla.getText();
             p.volumeLote = num(vol.getText());
             p.litrosPorUnidade = num(lpu.getText());
             p.rendimentoPct = num(rend.getText());
@@ -833,6 +838,7 @@ public class ModuloManufatura extends JFrame {
         barra.add(botao("Fim da produção → Quarentena", this::enviarQuarentena));
         barra.add(botao("Reprovar lote", () -> reprovar(loteSelecionado(tLotes, listaLotes))));
         barra.add(botao("Descarte de cerveja", () -> descartarLote(loteSelecionado(tLotes, listaLotes))));
+        barra.add(botao("Etiquetas do lote", () -> imprimirEtiquetas(loteSelecionado(tLotes, listaLotes))));
         barra.add(botao("Detalhes / custo do lote", () -> detalhesLote(loteSelecionado(tLotes, listaLotes))));
         return comBarra(barra, rolagem(tLotes, "Lotes de fabricação"));
     }
@@ -868,10 +874,15 @@ public class ModuloManufatura extends JFrame {
             }
             JComboBox<Produto> cb = new JComboBox<>(prods.toArray(new Produto[0]));
             JTextField vol = new JTextField(n3(prods.get(0).volumeLote), 10);
-            cb.addActionListener(e -> vol.setText(n3(((Produto) cb.getSelectedItem()).volumeLote)));
+            JTextField numero = new JTextField(repo.sugerirNumeroLote(prods.get(0).id), 16);
+            cb.addActionListener(e -> {
+                vol.setText(n3(((Produto) cb.getSelectedItem()).volumeLote));
+                try { numero.setText(repo.sugerirNumeroLote(((Produto) cb.getSelectedItem()).id)); } catch (Exception ignore) { }
+            });
             JTextField obs = new JTextField(30);
-            JPanel f = formulario(new String[]{"Produto", "Volume do lote (L)", "Observação (tanque, receita...)"},
-                    new JComponent[]{cb, vol, obs});
+            JPanel f = formulario(new String[]{"Produto", "Número do lote (sugerido, pode alterar)", "Volume do lote (L)",
+                            "Observação (tanque, receita...)"},
+                    new JComponent[]{cb, numero, vol, obs});
             f.add(new JLabel("<html><i>Ao gravar, os insumos da fórmula saem do estoque (proporcional ao volume).</i></html>"));
             if (JOptionPane.showConfirmDialog(this, f, "Novo lote de fabricação", JOptionPane.OK_CANCEL_OPTION,
                     JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
@@ -879,12 +890,12 @@ public class ModuloManufatura extends JFrame {
             double v = num(vol.getText());
             Lote l;
             try {
-                l = repo.criarLote(p.id, v, usuario, obs.getText(), false);
+                l = repo.criarLote(p.id, v, numero.getText(), usuario, obs.getText(), false);
             } catch (ManufaturaRepository.FaltaInsumoException fe) {
                 if (JOptionPane.showConfirmDialog(this, fe.getMessage() + "\n\nProduzir mesmo assim? (o estoque desses "
                         + "insumos fica negativo até lançar a entrada)", "Insumos insuficientes", JOptionPane.YES_NO_OPTION,
                         JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) return;
-                l = repo.criarLote(p.id, v, usuario, obs.getText(), true);
+                l = repo.criarLote(p.id, v, numero.getText(), usuario, obs.getText(), true);
             }
             cbStatusLote.setSelectedItem("TODOS");
             carregarLotes();
@@ -977,6 +988,7 @@ public class ModuloManufatura extends JFrame {
         barra.add(botao("Liberar lote → estoque de venda", this::liberar));
         barra.add(botao("Reprovar lote", () -> reprovar(loteSelecionado(tQuarentena, listaQuarentena))));
         barra.add(botao("Descarte de cerveja", () -> descartarLote(loteSelecionado(tQuarentena, listaQuarentena))));
+        barra.add(botao("Etiquetas do lote", () -> imprimirEtiquetas(loteSelecionado(tQuarentena, listaQuarentena))));
         barra.add(botao("Detalhes / custo do lote", () -> detalhesLote(loteSelecionado(tQuarentena, listaQuarentena))));
         return comBarra(barra, rolagem(tQuarentena, "Lotes em quarentena (aguardando análise e liberação)"));
     }
@@ -1002,22 +1014,88 @@ public class ModuloManufatura extends JFrame {
         if (l == null) return;
         try {
             Produto p = repo.produto(l.produtoId);
-            String destino = p.controleProduto == null
-                    ? "Este produto não está ligado a um produto de venda: o lote só fica registrado como liberado."
-                    : "Entram " + n3(l.unidades) + " unidades no estoque de " + p.controleProduto + " - "
-                    + p.descricaoProdutoVenda + " (ficha Kardex: Entrada de produção).";
+            final Integer[] destino = {p.controleProduto};
+            final String[] nomeDestino = {p.controleProduto == null ? "" : p.descricaoProdutoVenda};
+            JLabel lblDest = new JLabel();
+            Runnable atualiza = () -> lblDest.setText("<html>" + (destino[0] == null
+                    ? "<b>(nenhum)</b> - o lote só fica registrado como liberado"
+                    : "Entram <b>" + n3(l.unidades) + "</b> unidades no estoque de <b>" + destino[0] + " - " + nomeDestino[0]
+                    + "</b><br>(ficha Kardex: Entrada de produção)") + "</html>");
+            atualiza.run();
+            JButton trocar = new JButton("Escolher / trocar produto de venda...");
+            JButton nenhum = new JButton("Não dar entrada");
+            JCheckBox lembrar = new JCheckBox("Ligar este produto de venda à fórmula (próximos lotes já vêm com ele)", false);
+            trocar.addActionListener(e -> {
+                estoque.EstoqueMateriaisRepository.Produto v = escolherProdutoVenda();
+                if (v != null) {
+                    destino[0] = v.controle;
+                    nomeDestino[0] = v.descricao;
+                    lembrar.setSelected(p.controleProduto == null);
+                    atualiza.run();
+                }
+            });
+            nenhum.addActionListener(e -> {
+                destino[0] = null;
+                lembrar.setSelected(false);
+                atualiza.run();
+            });
+            JPanel bts = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+            bts.add(trocar);
+            bts.add(nenhum);
             String aviso = l.liberacaoPrevista != null && l.liberacaoPrevista.after(new Date())
-                    ? "\n\nATENÇÃO: a quarentena vai até " + D.format(l.liberacaoPrevista) + "." : "";
+                    ? "<html><b style='color:#B00020'>ATENÇÃO: a quarentena vai até " + D.format(l.liberacaoPrevista) + ".</b></html>" : " ";
             JTextField obs = new JTextField(30);
-            JPanel f = formulario(new String[]{"Lote", "", "Análise / observação"},
-                    new JComponent[]{new JLabel(l.numero + " - " + l.produto), new JLabel("<html>" + destino
-                            + aviso.replace("\n", "<br>") + "</html>"), obs});
+            JCheckBox etiquetas = new JCheckBox("Imprimir as etiquetas do lote depois de liberar", true);
+            JPanel f = formulario(new String[]{"Lote", "Validade", "Vai para o estoque de venda", "", "", "", "Análise / observação", ""},
+                    new JComponent[]{new JLabel(l.numero + " - " + l.produto), new JLabel(l.dataValidade == null ? "(sem validade)"
+                            : D.format(l.dataValidade)), lblDest, bts, lembrar, new JLabel(aviso), obs, etiquetas});
             if (JOptionPane.showConfirmDialog(this, f, "Liberar lote da quarentena", JOptionPane.OK_CANCEL_OPTION,
                     JOptionPane.QUESTION_MESSAGE) != JOptionPane.OK_OPTION) return;
-            Lote r = repo.liberarLote(l.id, usuario, administrador, obs.getText());
+            Lote r = repo.liberarLote(l.id, destino[0] == null ? 0 : destino[0], usuario, administrador, obs.getText());
+            if (lembrar.isSelected() && destino[0] != null) {
+                p.controleProduto = destino[0];
+                repo.salvarProduto(p);
+            }
             carregarQuarentena();
-            info("Lote " + r.numero + " liberado." + (r.documentoEstoque.isEmpty() ? "" : "\nEstoque atualizado ("
+            info("Lote " + r.numero + " liberado." + (r.documentoEstoque.isEmpty() ? "" : "\nEstoque de venda atualizado ("
                     + r.documentoEstoque + ")."));
+            if (etiquetas.isSelected()) imprimirEtiquetas(r);
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    /** Etiquetas do lote (PDF): produto, lote, fabricação, envase, liberação, validade e código de barras. */
+    private void imprimirEtiquetas(Lote l) {
+        if (l == null) return;
+        try {
+            Produto p = repo.produto(l.produtoId);
+            JComboBox<String> fmt = new JComboBox<>();
+            for (Object[] o : EtiquetaLote.FORMATOS) fmt.addItem((String) o[0]);
+            int sug = (int) Math.max(1, Math.ceil(l.unidades > 0 ? l.unidades : l.volumePrevisto / Math.max(1, p.litrosPorUnidade)));
+            JTextField qtd = new JTextField(String.valueOf(sug), 6), emp = new JTextField(30),
+                    nome = new JTextField(l.produto, 34), cont = new JTextField(n3(p.litrosPorUnidade) + " L", 10);
+            JTextField val = new JTextField(l.dataValidade == null ? "" : D.format(l.dataValidade), 10);
+            if (JOptionPane.showConfirmDialog(this, formulario(new String[]{"Lote", "Formato", "Quantidade de etiquetas",
+                                    "Nome na etiqueta", "Conteúdo (ex.: 30 L, 600 ML)", "Validade (dd/mm/aaaa)", "Empresa / fábrica (opcional)"},
+                            new JComponent[]{new JLabel(l.numero + " (" + l.status + ")"), fmt, qtd, nome, cont, val, emp}),
+                    "Etiquetas do lote", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
+            EtiquetaLote.Dados d = new EtiquetaLote.Dados();
+            d.empresa = emp.getText().trim();
+            d.produto = nome.getText().trim();
+            d.estilo = p.estilo;
+            d.conteudo = cont.getText().trim();
+            d.lote = l.numero;
+            d.fabricacao = l.dataInicio;
+            d.envase = l.dataQuarentena;
+            d.liberacao = l.dataLiberacao;
+            d.validade = data(val.getText());
+            int n = (int) num(qtd.getText());
+            if (n <= 0 || n > 5000) throw new Exception("Quantidade de etiquetas: de 1 a 5000.");
+            File arq = File.createTempFile("etiquetas-" + l.numero.replaceAll("[^A-Za-z0-9-]", "") + "-", ".pdf");
+            EtiquetaLote.gerar(d, fmt.getSelectedIndex(), n, arq);
+            if (Desktop.isDesktopSupported()) Desktop.getDesktop().open(arq);
+            else info("Etiquetas gravadas em\n" + arq.getAbsolutePath());
         } catch (Exception ex) {
             erro(ex);
         }

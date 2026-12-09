@@ -111,6 +111,7 @@ final class CatalogoLupulos {
     private static int produto(Connection c, String cod, String desc, String obs) throws SQLException {
         ManufaturaRepository.Produto p = new ManufaturaRepository.Produto();
         p.codigo = cod;
+        p.sigla = cod.substring(cod.lastIndexOf('-') + 1);
         p.descricao = desc;
         p.estilo = "Pilsen / Lager";
         p.volumeLote = 500;

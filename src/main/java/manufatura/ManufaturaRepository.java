@@ -47,6 +47,8 @@ public class ManufaturaRepository {
     public static final String P_MARGEM = "margem_lucro_pct";
     /** 0 = custo médio (padrão), 1 = último preço de compra: custo dos insumos na ficha e nos lotes. */
     public static final String P_BASE_CUSTO = "base_custo_insumo";
+    /** Número do lote: 0 = L2026-0001 (sequência do ano), 1 = PIL-261209-01 (sigla + data da brassagem + sequência do dia), 2 = 26343-01 (ano + dia juliano). */
+    public static final String P_FORMATO_LOTE = "formato_numero_lote";
 
     private static volatile boolean estruturaOk = false;
 
@@ -78,6 +80,7 @@ public class ManufaturaRepository {
         public double volumeLote = 100, litrosPorUnidade = 1, rendimentoPct = 100, horasHomemLote, kwhLote;
         public int diasFermentacao, diasMaturacao, diasQuarentena;
         public int diasValidade = 180;           // validade da cerveja a partir do envase
+        public String sigla = "";               // 2 a 6 letras para o número do lote (PIL, IPA, OCE)
         public Integer controleProduto;          // produto de venda (tabela produtos) que recebe o estoque
         public String descricaoProdutoVenda = "";
         public boolean ativo = true;
@@ -195,6 +198,10 @@ public class ManufaturaRepository {
             adicionarColuna(c, st, "fab_insumo", "validade", "DATE NULL");
             adicionarColuna(c, st, "fab_produto", "dias_validade", "INT NOT NULL DEFAULT 180");
             adicionarColuna(c, st, "fab_lote", "data_validade", "DATE NULL");
+            if (adicionarColuna(c, st, "fab_produto", "sigla", "VARCHAR(8) NULL")) {
+                st.executeUpdate("UPDATE fab_produto SET sigla = CASE codigo WHEN 'CRV-PILSEN' THEN 'PIL' WHEN 'CRV-PIL-OCE' THEN 'OCE'"
+                        + " WHEN 'CRV-PIL-CIT' THEN 'CIT' ELSE NULL END");
+            }
             adicionarColuna(c, st, "fab_lote", "litros_descartados", "DECIMAL(15,3) NOT NULL DEFAULT 0");
             st.execute("CREATE TABLE IF NOT EXISTS fab_insumo_nota ("
                     + " id_nota_entrada INT NOT NULL, n_item INT NOT NULL, insumo_id INT NOT NULL,"
@@ -205,6 +212,7 @@ public class ManufaturaRepository {
         popularDadosIniciais(c);
         CatalogoLupulos.popular(c);        // lúpulos por origem e fórmulas variantes (uma vez)
         ProducaoRepository.garantir(c);    // descarte
+        EntradaDocumentoRepository.garantir(c);   // entrada de insumo por XML, PDF ou cupom
         FabricaRepository.garantir(c);   // caldeira e tanques
         estruturaOk = true;
     }
@@ -228,6 +236,7 @@ public class ManufaturaRepository {
         parametroPadrao(c, P_PRODUCAO_MENSAL, 10000.00, "Produção mensal média (litros) para ratear aluguel e fixos");
         parametroPadrao(c, P_MARGEM, 100.00, "Margem sobre o custo para o preço sugerido (%)");
         parametroPadrao(c, P_BASE_CUSTO, 0, "Base do custo dos insumos na ficha e nos lotes: 0 = custo médio, 1 = último preço de compra");
+        parametroPadrao(c, P_FORMATO_LOTE, 1, "Número do lote: 0 = L2026-0001 | 1 = SIGLA-AAMMDD-NN, ex. PIL-261209-01 (recomendado) | 2 = AADDD-NN (dia juliano)");
 
         try (Statement st = c.createStatement(); ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM fab_produto")) {
             if (rs.next() && rs.getInt(1) > 0) return;
@@ -320,7 +329,7 @@ public class ManufaturaRepository {
         }
         // ordem fixa para a tela
         Map<String, Object[]> ord = new LinkedHashMap<>();
-        for (String k : new String[]{P_HORA_HOMEM, P_KWH, P_ALUGUEL, P_FIXOS, P_PRODUCAO_MENSAL, P_MARGEM, P_BASE_CUSTO}) {
+        for (String k : new String[]{P_HORA_HOMEM, P_KWH, P_ALUGUEL, P_FIXOS, P_PRODUCAO_MENSAL, P_MARGEM, P_BASE_CUSTO, P_FORMATO_LOTE}) {
             if (m.containsKey(k)) ord.put(k, m.remove(k));
         }
         ord.putAll(m);
@@ -683,6 +692,7 @@ public class ManufaturaRepository {
         p.diasMaturacao = rs.getInt("dias_maturacao");
         p.diasQuarentena = rs.getInt("dias_quarentena");
         p.diasValidade = rs.getInt("dias_validade");
+        p.sigla = nv(rs.getString("sigla"));
         int cp = rs.getInt("controle_produto");
         p.controleProduto = rs.wasNull() ? null : cp;
         p.descricaoProdutoVenda = nv(rs.getString("desc_venda"));
@@ -702,7 +712,7 @@ public class ManufaturaRepository {
         {
             String campos = "codigo=?, descricao=?, estilo=?, volume_lote=?, litros_por_unidade=?, rendimento_pct=?,"
                     + " horas_homem_lote=?, kwh_lote=?, dias_fermentacao=?, dias_maturacao=?, dias_quarentena=?,"
-                    + " controle_produto=?, obs=?, ativo=?, dias_validade=?";
+                    + " controle_produto=?, obs=?, ativo=?, dias_validade=?, sigla=?";
             String sql = p.id == 0 ? "INSERT INTO fab_produto SET " + campos : "UPDATE fab_produto SET " + campos + " WHERE id=?";
             try (PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
                 ps.setString(1, p.codigo.trim());
@@ -720,7 +730,8 @@ public class ManufaturaRepository {
                 ps.setString(13, corta(p.obs, 500));
                 ps.setInt(14, p.ativo ? 1 : 0);
                 ps.setInt(15, Math.max(0, p.diasValidade));
-                if (p.id != 0) ps.setInt(16, p.id);
+                ps.setString(16, corta(p.sigla == null ? "" : p.sigla.trim().toUpperCase().replaceAll("[^A-Z0-9]", ""), 8));
+                if (p.id != 0) ps.setInt(17, p.id);
                 ps.executeUpdate();
                 if (p.id == 0) try (ResultSet rs = ps.getGeneratedKeys()) { rs.next(); p.id = rs.getInt(1); }
             }
@@ -973,6 +984,12 @@ public class ManufaturaRepository {
      */
     public Lote criarLote(int produtoId, double volume, String usuario, String obs, boolean permitirNegativo)
             throws SQLException {
+        return criarLote(produtoId, volume, null, usuario, obs, permitirNegativo);
+    }
+
+    /** @param numeroInformado número do lote digitado (null ou vazio = gera pelo formato dos Custos Indiretos). */
+    public Lote criarLote(int produtoId, double volume, String numeroInformado, String usuario, String obs, boolean permitirNegativo)
+            throws SQLException {
         if (volume <= 0) throw new SQLException("Volume do lote deve ser maior que zero.");
         try (Connection c = conexao()) {
             c.setAutoCommit(false);
@@ -993,7 +1010,12 @@ public class ManufaturaRepository {
                 }
                 if (falta.length() > 0 && !permitirNegativo) throw new FaltaInsumoException(falta.toString());
 
-                String numero = proximoNumero(c);
+                String numero = numeroInformado == null || numeroInformado.trim().isEmpty() ? proximoNumero(c, p)
+                        : corta(numeroInformado.trim().toUpperCase(), 20);
+                try (PreparedStatement ps = c.prepareStatement("SELECT 1 FROM fab_lote WHERE numero = ?")) {
+                    ps.setString(1, numero);
+                    try (ResultSet rs = ps.executeQuery()) { if (rs.next()) throw new SQLException("Já existe o lote " + numero + "."); }
+                }
                 int loteId;
                 try (PreparedStatement ps = c.prepareStatement("INSERT INTO fab_lote (numero, produto_id, status,"
                         + " data_inicio, volume_previsto, usuario, obs) VALUES (?,?,?,?,?,?,?)", Statement.RETURN_GENERATED_KEYS)) {
@@ -1042,6 +1064,45 @@ public class ManufaturaRepository {
     /** Erro de insumo insuficiente (a tela pergunta se quer produzir mesmo assim). */
     public static class FaltaInsumoException extends SQLException {
         public FaltaInsumoException(String lista) { super("Estoque de insumos insuficiente:" + lista); }
+    }
+
+    /** Sugestão do número do próximo lote do produto (a tela mostra e deixa alterar). */
+    public String sugerirNumeroLote(int produtoId) throws SQLException {
+        try (Connection c = conexao()) { return proximoNumero(c, produto(c, produtoId)); }
+    }
+
+    /** Sigla do produto; sem sigla, as 3 primeiras letras da descrição sem a palavra CERVEJA. */
+    static String sigla(Produto p) {
+        if (p != null && !p.sigla.isEmpty()) return p.sigla;
+        String d = p == null ? "" : p.descricao.toUpperCase().replace("CERVEJA", "").replaceAll("[^A-Z0-9]", "");
+        return d.isEmpty() ? "LOT" : d.substring(0, Math.min(3, d.length()));
+    }
+
+    private static String proximoNumero(Connection c, Produto p) throws SQLException {
+        int formato = (int) Math.round(parametro(c, P_FORMATO_LOTE));
+        Date hoje = new Date();
+        String prefixo;
+        int digitos;
+        if (formato == 1) {
+            prefixo = sigla(p) + "-" + new SimpleDateFormat("yyMMdd").format(hoje) + "-";
+            digitos = 2;
+        } else if (formato == 2) {
+            java.util.Calendar cal = java.util.Calendar.getInstance();
+            prefixo = new SimpleDateFormat("yy").format(hoje) + String.format("%03d", cal.get(java.util.Calendar.DAY_OF_YEAR)) + "-";
+            digitos = 2;
+        } else {
+            return proximoNumero(c);
+        }
+        int n = 0;
+        try (PreparedStatement ps = c.prepareStatement("SELECT numero FROM fab_lote WHERE numero LIKE ?")) {
+            ps.setString(1, prefixo + "%");
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    try { n = Math.max(n, Integer.parseInt(rs.getString(1).substring(prefixo.length()))); } catch (Exception ignore) { }
+                }
+            }
+        }
+        return prefixo + String.format("%0" + digitos + "d", n + 1);
     }
 
     private static String proximoNumero(Connection c) throws SQLException {
@@ -1131,6 +1192,14 @@ public class ManufaturaRepository {
      * entram no estoque dele (ficha Kardex ENTRADA_PRODUCAO), na mesma transação.
      */
     public Lote liberarLote(int loteId, String usuario, String autorizadoPor, String obs) throws Exception {
+        return liberarLote(loteId, null, usuario, autorizadoPor, obs);
+    }
+
+    /**
+     * @param controleVenda produto de venda do NewSystem que recebe as unidades deste lote (null = o ligado à fórmula;
+     *                      0 = não dar entrada no estoque). Várias fórmulas podem entrar no mesmo produto (ex.: 154880 CHOPP PILSEN).
+     */
+    public Lote liberarLote(int loteId, Integer controleVenda, String usuario, String autorizadoPor, String obs) throws Exception {
         try (Connection c = conexao()) {
             estoque.EstoqueMateriaisRepository.prepararEstrutura(c);   // DDL antes da transação
             c.setAutoCommit(false);
@@ -1139,10 +1208,11 @@ public class ManufaturaRepository {
                 if (l == null) throw new SQLException("Lote não encontrado.");
                 if (!QUARENTENA.equals(l.status)) throw new SQLException("O lote " + l.numero + " não está em quarentena.");
                 Produto p = produto(c, l.produtoId);
+                Integer destino = controleVenda == null ? p.controleProduto : (controleVenda > 0 ? controleVenda : null);
                 String doc = null;
-                if (p.controleProduto != null && l.unidades > 0) {
-                    doc = "LOTE " + l.numero;
-                    new estoque.EstoqueMateriaisRepository().entradaProducao(c, p.controleProduto, l.unidades,
+                if (destino != null && l.unidades > 0) {
+                    doc = "LOTE " + l.numero + " -> " + destino;
+                    new estoque.EstoqueMateriaisRepository().entradaProducao(c, destino, l.unidades,
                             doc + " - " + fmt(l.volumeReal) + " L", usuario, autorizadoPor,
                             "Lote da Manufatura liberado da quarentena (custo " + fmt(l.custoLitro) + " por litro)");
                 }
