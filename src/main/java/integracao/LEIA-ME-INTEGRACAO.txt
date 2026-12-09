@@ -1,0 +1,98 @@
+MÓDULO INTEGRAÇÃO ENTRE FILIAIS
+===============================
+
+ARQUITETURA (desde novembro/2026: nuvem Aplica Digital, sem SQL Server nem IIS)
+  Filial 1 (MySQL local)  <--- HTTPS --->  IntegraNuvem (Oracle + MariaDB)  <--- HTTPS --->  Filial 2 (MySQL local)
+                                                     |
+                                                     +--> aplicativo de consulta /app (celular ou computador)
+
+  Vários clientes usam o mesmo servidor: cada um é separado pelo CNPJ. Cada loja tem a sua CHAVE,
+  gerada pelo administrador do cliente no aplicativo de consulta (menu Filiais).
+  O código do servidor fica em C:\ProjetoJintellige\IntegraNuvem (LEIA-ME.txt lá).
+  O código antigo (SQL Server) ficou em BACKUP_integracao_mssql_20261111.
+
+  As filiais não se conectam uma na outra: tudo passa pelo integrador.
+  O produto é o mesmo nas duas filiais (mesmo código); o estoque é de cada uma.
+
+ONDE FICA NO SISTEMA
+  Menu Estoque (MM) > Integração entre Filiais   (Ctrl+I)
+  Tela inicial: cartão "Integração Filiais" (seção Sistema)
+  Alteração no sistema existente: só TelaMenuPrincipal.java (item de menu, cartão, atalho).
+  Todo o módulo está no pacote novo "integracao".
+
+INSTALAÇÃO SIMPLES (1.9.0 — use esta)
+  Só ADMINISTRADOR configura (o sistema pede a senha de um admin).
+  1. MATRIZ, aba 5: "Sou a MATRIZ" -> código de ativação da Aplica Digital + senha do admin do aplicativo.
+     Depois ENVIAR TUDO (vai também a tabela de usuários).
+  2. MATRIZ, aba 6 "Gerar chaves das filiais": número da filial (2, 3...), nome e CNPJ (opcional: depósito
+     não tem) -> GERAR CHAVE. Formato: ABCD-EFGH-JKLM-NPQR/2 (o número depois da barra é a filial).
+     Gerar de novo para a mesma filial invalida a chave antiga.
+  3. FILIAL, aba 5: "Sou uma FILIAL" -> CNPJ da matriz (ou o da filial, se cadastrado no passo 2) + a chave.
+     A filial recebe os usuários da matriz e já pode entrar no sistema com eles.
+  Usuários: a MATRIZ manda. Novos/alterados na matriz chegam na filial no ENVIAR TUDO ou no RECEBER
+  ATUALIZAÇÕES dela (pelo nome; usuário que só existe na filial fica como está). Senha vai sempre em hash.
+  Precisa do servidor IntegraNuvem 1.2.0 (operações filial/gerar-chave, publico/conectar-chave, usuarios/*).
+
+INSTALAÇÃO (jeito antigo, uma vez)
+  1. Cliente na nuvem: a Aplica Digital cadastra o CNPJ no servidor (comando novo-cliente) e passa
+     o usuário admin com a senha provisória. No aplicativo de consulta, menu Filiais, o admin gera
+     a chave de cada loja (1, 2...). As tabelas já existem na nuvem: não há script para rodar.
+  2. Em CADA filial, na pasta do sistema, o arquivo integracao.properties (é criado na primeira abertura):
+        FILIAL=1        (na outra loja: FILIAL=2)
+        FILIAL_NOME=LOJA CENTRO
+        CNPJ_CLIENTE=00000000000000
+        CHAVE_FILIAL=(a chave desta loja)
+     Pode editar pela aba 5 > "Salvar configuração". A aba 5 também tem "Testar conexão".
+  3. O MySQL de cada filial ganha 2 tabelas novas (criadas sozinhas; script em sql/integracao_filial_mysql.sql):
+        int_movimento_local, int_transferencia_aplicada
+     Nenhuma tabela existente é alterada. Na tabela produtos o módulo só mexe no estoque
+     (saldo_estoque e estoque, igual ao PDV) e cadastra produtos recebidos que a filial não tinha.
+  4. Nas DUAS filiais: aba 5 > "SINCRONIZAR TUDO" (envia cadastro, estoque e faturamento).
+
+USO
+  1. Produtos entre filiais: escolha a filial destino > Carregar. Mostra os produtos desta filial que NÃO
+     estão cadastrados na outra (desmarque a opção para ver todos, com o saldo de lá).
+     - "Enviar SÓ o cadastro": a outra filial cadastra o produto com estoque zero ao receber.
+     - "Levar para a ficha de transferência": vai para a aba 2.
+  2. Ficha de transferência: leia o código de barras (cada leitura soma 1) ou digite a quantidade.
+     ENVIAR = baixa o estoque DESTA filial e deixa a ficha disponível para a outra. Imprime a ficha.
+  3. Receber transferências (na filial destino): selecione a ficha, confira, ajuste a quantidade recebida se
+     chegou diferente e CONFIRMAR = entra no estoque desta filial (produtos que faltam são cadastrados).
+     Quantidade diferente fica registrada como RECEBIDA_DIVERGENCIA.
+  4. Consultas: histórico das transferências e ficha de movimento do produto (saldo nas duas filiais).
+  5. Sincronização: produtos/estoque, faturamento (resultados), pendências, configuração.
+
+SEGURANÇA DAS TRANSFERÊNCIAS
+  O MySQL da filial e o MSSQL não fazem uma transação única, então cada etapa é registrada:
+    - envio: ficha RASCUNHO no integrador -> baixa local (transação) -> ENVIADA
+      se a baixa local falhar, a ficha é CANCELADA; se o integrador cair depois da baixa, a ficha é
+      liberada na próxima sincronização ("Resolver pendências").
+    - recebimento: ENVIADA -> RECEBENDO (só um terminal consegue) -> entrada local (transação) -> RECEBIDA
+      se a entrada local falhar, volta para ENVIADA.
+  A tabela int_transferencia_aplicada impede baixar ou dar entrada duas vezes na mesma ficha.
+
+FATURAMENTO (somente resultados, para o aplicativo)
+  Lido do MySQL da filial (vendas, notas_fiscais, crediario_movimento) e gravado no integrador:
+    INT_FATURAMENTO_DIA   : por filial e dia — qtd vendas, total, à vista, crediário, ticket médio,
+                            recebido do crediário, NFC-e e NF-e (qtd e valor)
+    INT_FATURAMENTO_FORMA : por filial, dia e forma de pagamento
+  A cada sincronização os últimos DIAS_FATURAMENTO dias (padrão 60) são regravados.
+  Nenhum item, cliente ou dado pessoal vai para o integrador.
+
+APLICATIVO DE CONSULTA (substitui o app_inovar em ASP)
+  Endereço /app no servidor IntegraNuvem. Entra com CNPJ + usuário + senha.
+  Painel, faturamento, estoque das filiais, troca de senha; o admin também tem Usuários e Filiais.
+
+SINCRONIZAÇÃO AUTOMÁTICA
+  a) Com o módulo aberto: aba 5 > "Sincronizar automático a cada N min".
+  b) Sem abrir o sistema (Agendador de Tarefas do Windows), um .bat na pasta do sistema, por exemplo:
+       cd /d C:\NewSystem
+       java -cp "C:\NewSystem\classes;C:\NewSystem\lib\*" integracao.SincronizadorMain tudo
+     (o classpath precisa ter as classes do sistema e o mysql-connector-j — os mesmos jars
+      que o IntelliJ usa). Opções: tudo | produtos | faturamento | pendencias.
+
+SEGURANÇA
+  - Conexão HTTPS só com o certificado da nuvem Aplica Digital (integracao/nuvem.crt dentro do sistema).
+  - A chave da loja fica no integracao.properties: restrinja o acesso à pasta do sistema. Se vazar,
+    o admin desativa a chave no aplicativo (menu Filiais) e gera outra.
+  - Uma loja só grava os dados dela mesma e só enxerga dados do próprio cliente (CNPJ).

@@ -1,0 +1,45 @@
+NewSystem - Codigo IBGE do municipio no cadastro do cliente
+===========================================================
+
+Por que: com o BrasilNFe o codigo IBGE da cidade era resolvido por fora.
+Emitindo direto na SEFAZ, a NF-e exige o codigo (cMun) do destinatario.
+
+O QUE MUDOU
+-----------
+1. Tabela cadastro: coluna nova cod_municipio (VARCHAR 7). E criada sozinha
+   na primeira vez que o sistema abre um cliente ou grava a ficha
+   (nao precisa rodar script).
+
+2. Ficha do Cliente (tela de vendas):
+   - campo IBGE ao lado da UF;
+   - botao CEP ao lado do CEP: busca na internet (ViaCEP; reserva BrasilAPI)
+     e preenche cidade, UF e codigo IBGE (rua e bairro se estiverem vazios);
+   - ao sair do campo CEP com 8 numeros, busca sozinho se faltar cidade ou IBGE;
+   - Incluir / Alterar gravam o codigo; se estiver vazio, procuram antes de gravar;
+   - Consultar Receita (CNPJ) tambem preenche o codigo IBGE.
+
+3. Emissao da NF-e / NFC-e: se o cliente nao tiver o codigo, o sistema procura
+   (pelo CEP e depois pelo nome da cidade) e GRAVA no cadastro do cliente.
+   Busca que falhou (sem internet) nao e repetida por 10 minutos: o caixa nao fica
+   esperando.
+
+4. Faturamento, tela "Corrija antes de emitir": a pendencia agora diz o que fazer;
+   o "Corrigir" do cliente tem o campo "Codigo IBGE da cidade" e o botao
+   "Buscar pelo CEP".
+
+5. Ferramentas SEFAZ > aba "Clientes: codigo IBGE": botao que preenche o codigo de
+   todos os clientes antigos de uma vez.
+
+6. Busca pelo nome da cidade (MunicipioIbge): se o site do IBGE estiver bloqueado,
+   usa a BrasilAPI como reserva. A lista fica em cache em %USERPROFILE%\.newsystem.
+
+ARQUIVOS
+--------
+novos:     consulta/CepService.java, fiscal/CodigoMunicipio.java
+alterados: visao/SistemaVendasSAP.java, fiscal/NfceRepository.java,
+           fiscal/sefaz/MunicipioIbge.java, fiscal/sefaz/NfeXml.java,
+           fiscal/TelaFerramentasSefaz.java, faturamento/FaturamentoRepository.java,
+           faturamento/DialogoCorrigirCadastro.java, faturamento/ValidadorFaturamento.java
+
+Sem internet: digite o codigo no campo IBGE (consulta em ibge.gov.br/cidades-e-estados).
+Exemplos: Valinhos/SP 3556206, Vinhedo/SP 3556701.

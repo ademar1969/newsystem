@@ -1,0 +1,89 @@
+MÓDULO PIX - QR CODE BRADESCO COM BAIXA AUTOMÁTICA
+===================================================
+
+O QUE FAZ
+---------
+1. Manutenção de contas / chaves PIX (Financeiro > Contas PIX / QR Code, ou o cartão "PIX" no Início) [Admin]
+   - Banco (237 - Bradesco), agência, conta e dígito
+   - Tipo de chave (CNPJ, CPF, e-mail, telefone, aleatória) e a chave
+   - Nome do recebedor (até 25 letras) e cidade (até 15) - é o que aparece no app do cliente
+   - Credenciais da API Pix do Bradesco: Client ID, Client Secret, certificado .pfx e senha
+   - Ambiente: Homologação (teste) ou Produção
+   - Expiração do QR (padrão 900 s = 15 min) e intervalo de consulta ao banco (padrão 3 s)
+   - "Conta padrão do F12": é a conta usada no fechamento da venda
+   - Botões: Testar conexão com o banco | Prévia do QR (R$ 1,00) para conferir nome/chave no app
+
+2. Fechamento da venda (F12) com PIX (F6)
+   - Ao confirmar, o sistema cria a cobrança no Bradesco e mostra o QR Code + Pix Copia e Cola
+   - O cliente paga pelo app; o sistema consulta o banco a cada N segundos
+   - Quando o banco devolve CONCLUIDA: grava a BAIXA (pix_cobranca.status = PAGA, com o E2E,
+     valor pago e nome do pagador), mostra "PIX RECEBIDO" e segue para o documento (NFC-e / NF-e / Pedido)
+   - Se a NFC-e for rejeitada depois, o próximo F12 NÃO cobra o PIX de novo
+   - Teclas na janela do PIX:
+       F5  verificar agora no banco
+       F6  gerar novo QR (o anterior é removido no banco)
+       F8  baixa manual (só se a conta permitir; confere no banco antes de baixar)
+       F9  imprimir o QR na impressora térmica
+       ESC cancelar (confere no banco antes; se já tiver sido pago, finaliza a venda)
+   - Depois que a venda é gravada, a cobrança fica ligada à venda (id_venda) e ao pedido (id_pedido)
+
+3. Cobranças e Baixas (2ª aba da manutenção)
+   - Lista por período e status, total recebido
+   - "Conciliar com o banco": consulta no Bradesco todas as cobranças não pagas dos últimos 7 dias
+     e dá baixa nas que o banco confirmar (ex.: cliente pagou depois que o operador fechou a janela,
+     internet caiu no caixa). As que aparecerem "SEM VENDA VINCULADA" precisam ser conferidas.
+   - Baixa manual e visualização do QR / Copia e Cola de qualquer cobrança
+
+COMO OBTER AS CREDENCIAIS NO BRADESCO
+-------------------------------------
+1. Peça ao gerente / Bradesco Net Empresa a adesão à "API Pix" (cobrança imediata - QR dinâmico).
+2. O Bradesco pede o certificado digital da empresa (e-CNPJ A1, arquivo .pfx) para o mTLS.
+   É esse mesmo arquivo .pfx (e a senha dele) que vai na tela de manutenção.
+3. O Bradesco fornece o Client ID e o Client Secret (primeiro de homologação, depois de produção).
+4. Cadastre a conta em HOMOLOGAÇÃO, clique "Testar conexão com o banco", faça uma venda de teste.
+   Depois troque o ambiente para PRODUÇÃO com as credenciais de produção.
+
+Endereços usados (em branco na tela = padrão):
+   Homologação  API   https://qrpix-h.bradesco.com.br/v2      token https://qrpix-h.bradesco.com.br/oauth/token
+   Produção     API   https://qrpix.bradesco.com.br/v2        token https://qrpix.bradesco.com.br/oauth/token
+Se o Bradesco informar outro endereço de token para a sua conta, basta digitar na tela.
+
+Chamadas feitas (padrão API Pix do Banco Central):
+   POST  /oauth/token                (Basic client_id:client_secret, grant_type=client_credentials, mTLS)
+   PUT   /v2/cob-emv/{txid}          cria a cobrança e devolve o copia-e-cola (se não existir: PUT /v2/cob/{txid})
+   GET   /v2/cob/{txid}              status ATIVA / CONCLUIDA + lista "pix" com o pagamento
+   PATCH /v2/cob/{txid}              remove a cobrança (gerar novo QR / cancelar)
+
+MODO ESTÁTICO (sem API)
+-----------------------
+Se a empresa ainda não tem a API, escolha "ESTATICO". O sistema gera o QR com a chave e o valor
+(padrão BR Code do Banco Central), mas NÃO há como saber automaticamente se foi pago:
+o operador confere no app do banco e aperta F8 (baixa manual).
+
+TABELAS (criadas sozinhas no primeiro uso - script também em pix_tabelas.sql)
+------------------------------------------------------------------------------
+   pix_conta     contas / chaves e credenciais
+   pix_cobranca  cada QR gerado: txid, valor, status, emv, e2eid, valor_pago, pagador, id_venda, id_pedido...
+   Status: GERADA, ATIVA, PAGA, BAIXA_MANUAL, CANCELADA, EXPIRADA, ERRO
+
+SEGURANÇA
+---------
+- A manutenção exige administrador.
+- Client Secret e senha do certificado ficam na tabela pix_conta: restrinja o acesso ao banco MySQL
+  e guarde o .pfx numa pasta só do sistema.
+
+ARQUIVOS
+--------
+   pix/PixTabelas.java          criação das tabelas
+   pix/PixConta.java            modelo da conta + URLs padrão Bradesco
+   pix/PixRepository.java       gravação de contas, cobranças, baixas e vínculos
+   pix/BradescoPixClient.java   API Pix Bradesco (mTLS + OAuth2, cob, consulta, cancelamento)
+   pix/PixBrCode.java           Pix Copia e Cola (EMV) + CRC16
+   pix/PixQrImagem.java         imagem do QR e impressão na térmica
+   pix/DialogoCobrancaPix.java  janela do QR no F12 (consulta e baixa)
+   pix/PixCheckout.java         ponto de entrada usado pela tela de recebimento
+   pix/TelaManutencaoPix.java   manutenção das contas + cobranças / conciliação
+Alterados:
+   visao/TelaRecebimentoCheckout.java   F12 com PIX gera o QR e só segue com o pagamento confirmado
+   visao/SistemaVendasSAPExtendido.java liga o PIX à venda / pedido gravados
+   visao/TelaMenuPrincipal.java         menu Financeiro + cartão "PIX" no Início

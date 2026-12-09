@@ -1,0 +1,24 @@
+RELATORIOS NOVOS - menu Relatorios (IS)
+=======================================
+
+1) Produtos Agrupados - Vendas (pedidos / faturados)
+   - Tudo que gerou pedido (vendas + itens_venda), agrupado por produto. Pedidos cancelados nao entram.
+   - Sintetico: um produto por linha - qtde e valor total, faturado e NAO faturado.
+   - Analitico: cada produto com os pedidos; na frente: Faturado SIM / NAO / CONFERIR / TROCA e o documento.
+   - Faturado = mesma regra do Modulo de Faturamento (NF-e do Faturamento, NF-e/NFC-e emitida pelo
+     pedido ou no caixa, marcacao manual). Documento cancelado na SEFAZ = NAO faturado.
+   - Filtros: periodo, todos / so faturados / so nao faturados, cliente, produto, grupo.
+
+2) Movimento de Estoque por Notas Fiscais
+   ESTOQUE INICIAL (Kardex, no 1o dia) + NOTAS DE ENTRADA - NF-e de saida - NFC-e (cupom) = ESTOQUE FINAL
+   - Ao lado: estoque do sistema no ultimo dia e a DIFERENCA (vendas sem cupom, ajustes, perdas...).
+   - So notas AUTORIZADAS; canceladas / inutilizadas / rejeitadas ficam fora.
+   - Sintetico: um produto por linha, com quantidades e valores, e o TOTAL GERAL.
+   - Analitico: nota a nota por produto, com o saldo correndo.
+
+Os dois: botoes "Visualizar na tela (F5)", "Gerar PDF" (com o logo da Configuracao Fiscal) e
+"Enviar por e-mail" (gera o PDF e abre o envio; usa a Configuracao de E-mail).
+PDF salvo em PASTA_NFCE\relatorios.
+
+Arquivos: pacote relatoriovendas (novo), faturamento/FaturamentoRepository.java (limite de pedidos
+configuravel, padrao continua 3000), visao/TelaMenuPrincipal.java (2 itens no menu Relatorios).

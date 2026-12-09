@@ -1,0 +1,35 @@
+MODULO DE E-MAIL - envio de todos os documentos
+===============================================
+
+1) CONFIGURAR (uma vez, vale para todos os computadores - fica no banco)
+   Cadastros > "Configuracao de E-mail (envio de documentos) [Admin]"
+   - Provedor: escolha Gmail, Outlook, Microsoft 365, Yahoo, UOL, Locaweb, KingHost, Hostinger,
+     Zoho ou "Outro" -> preenche servidor, porta e seguranca.
+   - Usuario = e-mail da conta.  Senha = SENHA DE APP (Gmail/Outlook recusam a senha normal):
+       Gmail:   myaccount.google.com > Seguranca > Verificacao em duas etapas > Senhas de app
+       Outlook: account.microsoft.com > Seguranca > Senhas de app
+   - Opcionais: nome do remetente, responder para, copia oculta de todos (ex.: o seu e-mail),
+     e-mail do contador (destino padrao dos relatorios) e assinatura.
+   - "Testar envio..." manda um e-mail de teste antes de salvar.
+   - Aba "Mensagens padrao": assunto e texto de cada tipo de documento, com
+     {cliente} {numero} {documento} {empresa} {data}.
+   - Aba "Historico de envios": tudo que foi enviado (ou deu erro), por quem e para quem.
+   A senha fica gravada criptografada (tabela email_config).
+
+2) ENVIAR - botao "Enviar por e-mail" em todos os documentos
+   - Cliente selecionado: o e-mail vem do CADASTRO do cliente (pode alterar).
+     Se o cadastro nao tiver e-mail, digite e marque "Gravar este e-mail no cadastro do cliente".
+   - Sem cliente (balcao/consumidor): o campo "Para" fica livre para digitar.
+   - Varios destinatarios: separe com ; .  Anexos: pode incluir/remover outros arquivos.
+
+   Onde esta o botao:
+     Orcamento ................. botao "E-mail" (no orcamento e na pesquisa) - PDF A4
+     Pedido A4 ................. ao gerar o PDF - botao "Enviar por e-mail"
+     NF-e (Faturamento) ........ ao autorizar e em "Notas emitidas" - DANFE + XML
+     NF-e / NFC-e do caixa ..... na mensagem de nota autorizada (Recebimento e Pedidos Finalizados)
+     NFC-e (Reimprimir 2a via) . botao "Enviar por e-mail" - DANFCE + XML
+     Carta de Correcao ......... botao "E-mail da CC-e" - DACCe + XML
+     Relatorio Fiscal .......... ao gerar o PDF (destino padrao: e-mail do contador)
+
+TABELAS NOVAS (criadas sozinhas): email_config, email_modelo, email_enviado
+PACOTE NOVO: src/main/java/email/ (ConfigEmail, ServicoEmail, EnvioEmail, DialogoEmail, TelaConfiguracaoEmail)

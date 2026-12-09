@@ -1,0 +1,18 @@
+MONITOR DE OPERACOES E DEVEDORES - EM ABAS (TELA INTEIRA)
+=========================================================
+
+O QUE MUDOU (so o layout; nenhuma funcionalidade foi alterada)
+  Antes: tela dividida em 3 partes (pre-vendas e devedores a esquerda, produtos a direita).
+  Agora: 3 ABAS, cada uma ocupa a tela inteira ao clicar:
+     1. PRODUTOS CONTROLADOS              (Alt+1)
+     2. PRE-VENDAS EM ANDAMENTO (n)       (Alt+2)
+     3. CLIENTES DEVEDORES (CREDIARIO) (n)(Alt+3)
+  O numero entre parenteses mostra quantos itens ha na aba, sem precisar abri-la.
+
+CONTINUA IGUAL
+  Atualizacao automatica (3 s pre-vendas/devedores, 20 s produtos), botao "Atualizar Agora",
+  duplo clique nos cartoes (Controle de Equipamentos / Baixa de pagamento), filtro "Mostrar",
+  ESC para sair, abertura pelo menu e pelo F10 do PDV.
+
+ARQUIVO
+  alterado: src/main/java/visao/MonitorVendasTempoReal.java

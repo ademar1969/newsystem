@@ -1,0 +1,47 @@
+EST - ESTOQUE DE MATERIAIS (FICHA KARDEX, AJUSTES E INVENTARIO)
+================================================================
+Menu: Estoque (MM) > EST - Estoque de Materiais   (Ctrl+K, ou cartao "Estoque de Materiais")
+Execucao isolada: java -cp NewSystemV1.jar estoque.ModuloEstoqueMateriais
+
+TABELA: estoque_movimento (criada automaticamente ao abrir o sistema)
+  data_hora, controle, codigo_produto, ean, descricao, tipo, quantidade (+ entrada / - saida),
+  saldo_anterior, saldo_posterior, documento, fornecedor_cliente, usuario, autorizado_por,
+  motivo, origem, ip_terminal
+
+MOVIMENTOS NAO PODEM SER EXCLUIDOS NEM ALTERADOS
+  - o sistema so grava (INSERT); nao existe tela de exclusao;
+  - sao criados os gatilhos trg_estoque_mov_sem_delete e trg_estoque_mov_sem_update, que
+    recusam DELETE/UPDATE direto no banco. Se o usuario do MySQL nao tiver permissao para
+    criar gatilhos, aparece aviso no log e o sistema continua (rode como root uma vez).
+  - erro de lancamento se corrige com OUTRO movimento (ajuste / inventario).
+
+REGISTRADO AUTOMATICAMENTE
+  VENDA_PDV ............ item lancado na venda (PDV)       documento: PDV terminal <ip>, cliente
+  RETORNO_PDV .......... item retirado / pre-venda cancelada
+  CANCELAMENTO_PEDIDO .. pedido cancelado (motivo, 2 administradores)
+  VENDA_ORCAMENTO ...... orcamento convertido em venda
+  ENTRADA_NF ........... entrada de NF-e (XML/PDF): fornecedor + CNPJ, NF numero/serie, data/hora, operador
+  TRANSF_SAIDA/ENTRADA . integracao entre filiais
+  SALDO_INICIAL / ALTERACAO_CADASTRO ... saldo digitado no Cadastro de Produtos
+
+LANCAMENTOS MANUAIS (aba "Lancar Movimentacao / Inventario")
+  Botoes: ENTRADA (+) | SAIDA (-) | INVENTARIO (contagem)
+  ENTRADA (administrador logado, ou login + senha de UM administrador)
+  - ajuste de entrada ............. ex.: tinha 10, achou mais 10 -> entrada 10, saldo 20
+  - por nota fiscal (manual) ...... fornecedor e numero da nota obrigatorios
+  SAIDA (senha de DOIS administradores DIFERENTES)
+  - quebra / avaria, perda / extravio / furto, vencido / estragado, uso interno,
+    devolucao ao fornecedor (fornecedor obrigatorio), outros motivos
+  INVENTARIO: informa a CONTAGEM FISICA; ex.: sistema 20, fisico 5 -> baixa 15
+    (se a contagem for menor que o sistema = baixa -> 2 administradores)
+  Motivo obrigatorio. Grava usuario, administrador, data e hora.
+  Produto controlado por unidade (chopeira) nao e ajustado aqui: use Produtos Controlados.
+  Se o saldo mudar enquanto a tela esta aberta (venda em outro caixa), nada e gravado.
+
+FICHA KARDEX: saldo anterior do periodo + cada movimento com entrada, saida e saldo.
+  Linha "DIFERENCA SEM MOVIMENTO": o saldo do cadastro foi mudado fora do sistema
+  (ex.: direto no banco). Faca um INVENTARIO para registrar o saldo correto.
+  Exportar: CSV que abre no Excel.
+
+OBSERVACAO: produtos que ja tinham estoque antes deste modulo nao tem historico anterior.
+  Recomenda-se um INVENTARIO inicial de cada produto para a ficha comecar do saldo contado.

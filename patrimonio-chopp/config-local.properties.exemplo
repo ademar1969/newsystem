@@ -1,0 +1,5 @@
+# Copie este arquivo para config-local.properties (na mesma pasta) e ajuste para esta máquina.
+# Cada computador tem o seu; o banco de dados NÃO vai pelo OneDrive.
+spring.datasource.url=jdbc:mariadb://localhost:3307/patrimonio_chopp
+spring.datasource.username=patrimonio
+spring.datasource.password=TROQUE_AQUI

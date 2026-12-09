@@ -1,0 +1,30 @@
+MODULO SEQUENCIA DE NOTAS FISCAIS (NF-e modelo 55 / NFC-e modelo 65)
+====================================================================
+Menu: Cadastros > Sequencia de Notas Fiscais (NF-e / NFC-e)  (ou cartao "Sequencia de Notas")
+Execucao isolada: java -cp NewSystemV1.jar numeracao.ModuloNumeracaoNotas
+
+TABELA CONTROLADA: controle_numeracao (MODELO, SERIE, ULTIMO_NUMERO)
+  A NFC-e do caixa, a NF-e do caixa e o Modulo Faturamento usam ULTIMO_NUMERO + 1
+  (antes disso, reaproveitam o menor numero REJEITADO da nfce_notas).
+
+O QUE A TELA MOSTRA (por modelo/serie)
+  Ultimo n emitido | Proxima nota | Maior n usado (nfce_notas) | Maior autorizado |
+  Em aberto (PENDENTE / SEM_RESPOSTA / VERIFICAR) | Rejeitados | Neste caixa (serie do emitente.properties)
+
+ALTERAR SEQUENCIA / NOVA SERIE
+  - motivo obrigatorio (minimo 10 caracteres);
+  - senha de DOIS administradores DIFERENTES (tabela usuario, perfil 1);
+  - PERMITIDO VOLTAR a sequencia para usar numeros livres (ex.: ultimo 693 com 698/699 ja gravados
+    -> emite 694, 695, 696, 697 e depois PULA automaticamente para 700). Os numeros ja gravados na
+    nfce_notas (autorizados, cancelados, inutilizados, inativos, em aberto) nunca sao repetidos;
+  - ATENCAO: so volte para numeros que NAO foram inutilizados nem emitidos na SEFAZ;
+  - AVISO: numeros pulados (precisam ser INUTILIZADOS na SEFAZ), notas em aberto, rejeitados;
+  - se outra nota for emitida enquanto a tela esta aberta, nada e gravado (confere e tenta de novo).
+
+AUDITORIA: tabela numeracao_alteracao (data, tipo ALTERACAO/INCLUSAO, modelo, serie,
+  numero anterior, numero novo, motivo, 2 administradores, usuario, IP). Aparece no historico da tela.
+
+EMISSAO (fiscal.NfceRepository.reservarNumero - NFC-e, NF-e do caixa e Faturamento)
+  1) reaproveita o menor numero REJEITADO ate o ULTIMO_NUMERO;
+  2) senao ULTIMO_NUMERO + 1, PULANDO os numeros ja gravados na nfce_notas
+     (rejeitado encontrado no caminho e reaproveitado). Grava o numero usado no ULTIMO_NUMERO.

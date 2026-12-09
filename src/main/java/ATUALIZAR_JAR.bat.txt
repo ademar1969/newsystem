@@ -1,0 +1,27 @@
+@echo off
+REM ==============================================================
+REM  Atualiza o NewSystemV1.jar com a correcao da Sequencia de Notas
+REM  Coloque esta pasta (com BOOT-INF) junto do NewSystemV1.jar
+REM  FECHE o sistema antes de rodar.
+REM ==============================================================
+cd /d "%~dp0"
+if not exist NewSystemV1.jar (
+  echo NewSystemV1.jar nao encontrado nesta pasta.
+  pause
+  exit /b 1
+)
+where jar >nul 2>nul
+if errorlevel 1 (
+  echo O comando "jar" nao foi encontrado. Ele vem com o JDK.
+  echo Rode pelo IntelliJ: Maven ^> clean ^> package e copie target\NewSystemV1.jar.
+  pause
+  exit /b 1
+)
+copy /y NewSystemV1.jar NewSystemV1_ANTES_NUMERACAO.jar >nul
+jar uf0 NewSystemV1.jar BOOT-INF\classes
+if errorlevel 1 (
+  echo ERRO ao atualizar. O original esta em NewSystemV1_ANTES_NUMERACAO.jar
+) else (
+  echo OK - NewSystemV1.jar atualizado. Copia do anterior: NewSystemV1_ANTES_NUMERACAO.jar
+)
+pause

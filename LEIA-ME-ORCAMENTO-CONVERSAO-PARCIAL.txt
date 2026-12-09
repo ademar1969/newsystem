@@ -1,0 +1,38 @@
+ORÇAMENTO - CONVERSÃO PARCIAL (itens selecionados)
+====================================================
+
+COMO USAR
+1. Abra o orçamento. Na grade de itens, marque (✔) os itens que vão ser vendidos agora.
+   Clique no ✔ do cabeçalho para marcar / desmarcar todos os itens liberados.
+2. Clique em "Converter Selecionados (F8)".
+   O sistema cria um NOVO orçamento só com os itens marcados e abre ele na tela.
+   O orçamento de origem continua com TODOS os itens (não perde a referência).
+3. No novo orçamento confira:
+   - altere quantidade / preço;
+   - exclua (Delete) o item que não vai agora  -> ele volta LIBERADO para a origem;
+   - "Cancelar Orçamento" cancela a conversão  -> todos os itens voltam LIBERADOS.
+4. "Converter em Venda (F9)" no novo orçamento leva os itens para o PDV (como antes).
+
+CORES NO ORÇAMENTO DE ORIGEM
+- VERMELHO RISCADO : FATURADO. A coluna Situação mostra a nota e o dia
+                     (ex.: "FATURADO - NFC-e 123 - 07/11/2026 (Orç. 45)").
+                     Enquanto o PDV não fecha a venda: "NO PDV (aguardando fechamento)".
+                     Venda fechada sem nota: "PEDIDO 98 - 07/11/2026".
+- AZUL             : EM CONVERSÃO no orçamento Nº X (ainda aberto para conferência).
+- VERDE            : LIBERADO para nova conversão.
+O cabeçalho mostra o resumo (faturados / em conversão / liberados) e o total liberado.
+Quando todos os itens da origem forem faturados, a origem fica CONVERTIDA sozinha.
+
+REGRAS
+- Item faturado ou em conversão não pode ser alterado nem removido na origem.
+- Orçamento com conversão parcial não usa mais o F9 direto: use o F8 com os itens liberados.
+- A origem não pode ser cancelada enquanto houver conversão aberta com itens dela.
+- Na consulta, o orçamento de conversão aparece como "ABERTO (do Nº X)".
+
+BANCO (colunas criadas sozinhas ao abrir o módulo)
+- orcamento.origem_id          : orçamento de origem da conversão
+- orcamento_item.uid           : identificador fixo do item
+- orcamento_item.origem_uid    : item da origem que foi convertido
+- orcamento_item.id_pre_venda  : linha da pre_vendas (liga ao pedido e à nota)
+A situação do item na origem não é gravada: é calculada a partir dos orçamentos de conversão.
+Por isso excluir o item da conversão ou cancelá-la devolve o item automaticamente.

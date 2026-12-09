@@ -1,0 +1,69 @@
+AGENTE DE SEQUENCIA DAS NOTAS - 05/11/2026
+==========================================
+PROBLEMA: a numeracao da NF-e / NFC-e pulava e as notas ficavam PENDENTE.
+
+CAUSA
+  1. Quando dava erro ANTES do envio (montar XML, assinar, certificado), o caixa e a NF-e
+     da pre-venda deixavam o numero PENDENTE. Na proxima nota o sistema pulava esse numero.
+  2. Nota PENDENTE / SEM_RESPOSTA em que a tela foi fechada: o numero tambem era pulado
+     e ficava "pendente" para sempre (e podia estar AUTORIZADA na SEFAZ sem o sistema saber).
+
+CORRECAO NOS EMISSORES (caixa NFC-e, NF-e da pre-venda e Faturamento)
+  - Erro antes do envio -> o numero volta para REJEITADA e e usado na proxima nota.
+  - Resposta da SEFAZ ilegivel depois do envio -> tratada como "sem resposta" (nao libera o numero).
+  - A cada envio a CHAVE e gravada na nfce_notas (o agente consulta de qualquer computador).
+
+AGENTE (Cadastros > Agente de Sequencia das Notas  [Admin])
+  Liga junto com o sistema e confere a cada 15 min (configuravel). Nota parada ha mais de
+  30 min (configuravel) e consultada na SEFAZ pela chave:
+    - nao consta na SEFAZ (217)  -> REJEITADA: o numero e reaproveitado (fecha o buraco)
+    - AUTORIZADA                 -> VERIFICAR + chave/protocolo + XML salvo + ALERTA vermelho
+                                    (existe NF-e valida sem venda: conferir o pedido ou cancelar na SEFAZ)
+    - cancelada / denegada       -> situacao corrigida
+    - SEFAZ sem resposta         -> tenta de novo no proximo ciclo
+    - sem chave (notas antigas)  -> "conferir": Liberar (conferi no portal) ou Inutilizar
+  Buracos (numero sem nota): Reaproveitar ou Inutilizar na SEFAZ (prazo: dia 10 do mes seguinte).
+  So um computador verifica por vez. Tudo fica registrado na tabela agente_sequencia_log
+  (aba "Historico de correcoes").
+
+ARQUIVOS
+  Novos:    src/main/java/numeracao/AgenteSequencia.java, TelaAgenteSequencia.java
+  Alterados: fiscal/EmissorNfeService.java, fiscal/EmissorNfceService.java,
+             faturamento/EmissorFaturamentoService.java, fiscal/sefaz/SefazNfeClient.java,
+             visao/TelaMenuPrincipal.java
+  Config:   agente_sequencia.properties (pasta do sistema) - criado pela tela.
+
+XMLs AUTORIZADOS QUE FALTAM (botao "Gerar XMLs que faltam" na tela do agente)
+  Para cada nota AUTORIZADA / CANCELADA do periodo que NAO tem o XML em PASTA_NFCE/CNPJ/xml:
+    pega a NF-e enviada (arquivo *_enviado.xml da tentativa com a mesma chave) + o protocolo
+    consultado na SEFAZ pela chave -> grava o XML autorizado (chave-nfe.xml / chave-nfce.xml)
+    e a DANFE, se tambem faltar. Notas que ja tem XML nao sao tocadas.
+  O agente automatico tambem faz isso a cada ciclo (ultimos 45 dias, ate 20 notas por vez).
+  Se o XML enviado nao estiver neste computador, a nota aparece na lista: rode a rotina no
+  computador que emitiu a nota.
+
+MENU "AGENTES" (05/11/2026)
+  Todos os agentes ficam no menu Agentes:
+    Central dos Agentes   - uma aba com a situacao de cada agente: ligar/desligar, verificar, abrir painel
+    Agente do App de Vendas (celular)
+    Agente de Sequencia das Notas
+  (os itens soltos que estavam em Cadastros e Utilitarios sairam de la)
+
+UTILITARIOS > GERAR ZIP DOS XMLs (contador)
+  Escolha o mes de emissao (de/ate) e os tipos. O ZIP sai separado em pastas:
+    NFe/  NFCe/  Cancelamentos/  CartaCorrecao/  Inutilizacoes/  + RESUMO.txt
+  Opcao "Antes, gerar os XMLs que faltam": completa os XMLs autorizados antes de zipar.
+  O RESUMO.txt lista as notas AUTORIZADAS no sistema que ficaram sem XML.
+  Novos: fiscal/ExportarXmlZip.java, fiscal/DialogoZipXml.java, agente/CentralAgentes.java
+
+XML ORGANIZADO POR CNPJ / ANO / MES (05/11/2026)
+  Assim que a nota e autorizada (tem a chave), o XML tambem e gravado em:
+      C:/nf/CNPJ/ANO/MES/chave-nfe.xml      (NFC-e: chave-nfce.xml)
+  Cancelamento e carta de correcao vao para a mesma pasta do mes da nota.
+  As pastas sao criadas na hora. Ano/mes = mes de emissao (vem da chave).
+  A pasta de sempre (PASTA_NFCE/CNPJ/xml) continua sendo gravada (DANFE, reimpressao, ZIP).
+  Trocar a pasta-base: no emitente.properties   PASTA_XML_MENSAL=C:/nf
+  XMLs antigos: o Agente de Sequencia copia para a pasta do mes a cada verificacao
+  (e o ZIP, ao procurar XMLs espalhados, tambem).
+  Novo: fiscal/XmlMensal.java   Alterados: ConfigFiscal, EmissorNfeService, EmissorNfceService,
+  EmissorFaturamentoService, CancelamentoNotaService, CartaCorrecaoService, AgenteSequencia, ExportarXmlZip

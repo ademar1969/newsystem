@@ -1,0 +1,30 @@
+CORRECAO - FECHAMENTO FISCAL POR TIPO DE PRODUTO (NF-e da loja saindo com ZERO)
+==============================================================================
+
+O PROBLEMA
+  As NF-e da loja (511 a 525) apareciam no relatorio, mas com litros e valor R$ 0,00.
+  O relatorio acha os itens da nota (codigos 294 PILSEN, 71 VINHO, 28 ESCURO, 74 IPA...), mas
+  so reconhecia o tipo de produto dos produtos da loja configurada no emitente.properties
+  (LOJA=000956). Os chopps estao gravados com outro numero no campo produtos.loja (a importacao
+  de produtos do MSSQL grava a loja de destino, padrao 1). Esses itens eram descartados sem aviso,
+  e o valor so soma os itens de chopp: por isso tudo zero. As notas de entrada nao tinham o
+  problema porque la existe a busca pela descricao.
+
+A CORRECAO
+  1. O mapa de tipos carrega TODOS os produtos (o controle e unico): o campo loja nao tira mais
+     nenhum chopp do relatorio. A tela "Tipos dos produtos" tambem passa a mostrar todos.
+  2. Item de NF-e / NFC-e que nao achar o produto e conferido pelo XML da nota (o que saiu no DANFE),
+     com a descricao para sugerir o tipo - igual as notas de entrada.
+  3. Se ainda sobrar item sem produto, o relatorio LISTA o codigo e a descricao nas observacoes
+     (nao zera mais calado).
+  4. O relatorio "Movimento Fiscal" usava o mesmo filtro e recebeu a mesma correcao.
+
+COMO APLICAR
+  Feche o sistema e troque o target\NewSystemV1.jar pelo deste zip (guarde o antigo).
+  Quem compila: copie os 2 arquivos de src\main\java\relatoriovendas por cima e gere o jar.
+  Nao muda banco nem configuracao.
+
+TESTADO
+  Banco de teste com as notas 511 a 522 das DANFEs enviadas (faturamento, pedido e XML).
+  Jar antigo: igual ao relatorio enviado (tudo zero).
+  Jar novo:   512 = PILSEN 20 + VINHO 15 (R$ 489,00) ... total NF-e loja 512-522 = 587 L.

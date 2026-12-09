@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#184c78">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>App de Vendas</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  --azul:#184c78; --azul2:#2a6aa3; --verde:#1c7a58; --vermelho:#b02020; --laranja:#c46e00;
+  --fundo:#eef2f6; --cartao:#ffffff; --texto:#1d2733; --suave:#66748a; --borda:#d6dde6; --campo:#f7f9fb;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --fundo:#10161d; --cartao:#19222c; --texto:#e6ecf2; --suave:#93a1b2; --borda:#2a3644; --campo:#121a22; --azul2:#5b9bd5; }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--fundo);color:var(--texto);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+body{padding-bottom:calc(68px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:var(--azul);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px}
+header h1{font-size:17px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header button{background:transparent;border:0;color:#fff;font-size:14px;padding:6px 8px}
+main{padding:12px 12px 20px;max-width:720px;margin:0 auto}
+.card{background:var(--cartao);border:1px solid var(--borda);border-radius:12px;padding:14px;margin:0 0 12px}
+.card h2{font-size:15px;margin:0 0 10px;color:var(--azul2)}
+label{display:block;font-size:12px;color:var(--suave);margin:8px 0 3px;font-weight:600}
+input,select,textarea{width:100%;font:inherit;color:var(--texto);background:var(--campo);border:1px solid var(--borda);border-radius:8px;padding:11px 12px;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--azul2)}
+.btn{display:block;width:100%;border:0;border-radius:10px;padding:13px;font:600 15px system-ui,sans-serif;color:#fff;background:var(--azul);margin-top:10px;cursor:pointer}
+.btn:disabled{opacity:.5}
+.btn.verde{background:var(--verde)} .btn.vermelho{background:var(--vermelho)} .btn.claro{background:transparent;color:var(--azul2);border:1px solid var(--borda)}
+.linha{display:flex;gap:8px;align-items:flex-end}
+.linha>*{flex:1}
+.linha .btn{flex:0 0 auto;width:auto;padding:11px 14px;margin:0}
+.etapa{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--borda)}
+.etapa:last-child{border-bottom:0}
+.bola{flex:0 0 22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:700;margin-top:1px}
+.ok{background:var(--verde)} .nok{background:var(--laranja)} .err{background:var(--vermelho)} .esp{background:var(--suave)}
+.etapa b{display:block;font-size:14px} .etapa small{color:var(--suave);word-break:break-word}
+.lista .item{display:flex;justify-content:space-between;gap:10px;padding:11px 2px;border-bottom:1px solid var(--borda);cursor:pointer}
+.lista .item:last-child{border-bottom:0}
+.item .t{font-weight:600} .item .s{font-size:12px;color:var(--suave)}
+.dir{text-align:right;white-space:nowrap}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:3px 8px;border-radius:20px;color:#fff;background:var(--suave)}
+.tag.AUTORIZADA{background:var(--verde)} .tag.ERRO{background:var(--vermelho)} .tag.PRE_VENDA{background:var(--azul2)}
+.tag.NA_FILA,.tag.EMITINDO{background:var(--laranja)} .tag.CANCELADA,.tag.FINALIZADA_CAIXA{background:var(--suave)}
+.tag.REJEITADA,.tag.NFE_CANCELADA{background:var(--vermelho)}.tag.PENDENTE,.tag.CONTINGENCIA{background:var(--laranja)}
+.tag.doc{background:var(--azul2);margin-right:6px}
+/* 1.27.0: produto inativo (baixado): vermelho e riscado, igual aos relatorios do sistema */
+.tag.INATIVO{background:var(--vermelho);text-decoration:none}
+.lista .item.inativo .t,.lista .item.inativo .s,.lista .item.inativo .dir{color:var(--vermelho);text-decoration:line-through}
+h2.riscado{color:var(--vermelho);text-decoration:line-through}
+.total{font-size:22px;font-weight:700;text-align:right}
+.aviso{padding:10px 12px;border-radius:8px;margin:8px 0;font-size:13px;white-space:pre-wrap}
+.aviso.erro{background:#fbe9e9;color:#8a1818} .aviso.atencao{background:#fff3e0;color:#7a4500} .aviso.bom{background:#e5f4ee;color:#11553c}
+@media (prefers-color-scheme: dark){ .aviso.erro{background:#3a1818;color:#f4b8b8} .aviso.atencao{background:#3a2a10;color:#f4d3a1} .aviso.bom{background:#123328;color:#a9e2c9} }
+.chave{font-family:ui-monospace,Consolas,monospace;font-size:13px;word-break:break-all;background:var(--campo);padding:8px;border-radius:8px;border:1px dashed var(--borda)}
+.qtd{display:flex;align-items:center;gap:6px}
+.qtd button{width:34px;height:34px;border-radius:8px;border:1px solid var(--borda);background:var(--campo);color:var(--texto);font-size:18px}
+.qtd input{width:64px;text-align:center;padding:7px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--cartao);border-top:1px solid var(--borda);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{flex:1;background:transparent;border:0;padding:9px 4px 10px;color:var(--suave);font:600 12px system-ui,sans-serif}
+nav button .i{display:block;font-size:20px;line-height:22px}
+nav button.ativo{color:var(--azul2)}
+.vazio{text-align:center;color:var(--suave);padding:18px 6px}
+.carregando{position:fixed;inset:0;background:rgba(0,0,0,.25);display:none;align-items:center;justify-content:center;z-index:20}
+.carregando div{background:var(--cartao);padding:16px 20px;border-radius:12px;font-weight:600}
+.toast{position:fixed;left:12px;right:12px;bottom:calc(80px + env(safe-area-inset-bottom));background:#222c38;color:#fff;padding:12px 14px;border-radius:10px;z-index:30;display:none;font-size:14px}
+.check{display:flex;gap:10px;align-items:center;margin-top:12px}
+.check input{width:22px;height:22px}
+.mini{font-size:12px;color:var(--suave)}
+/* 1.31.8: fechamento de caixa na tela do celular */
+.cxDia{font-weight:700;font-size:15px;margin:2px 0 10px}
+.cxCartoes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.cxCartao{border:1px solid var(--borda);border-radius:10px;padding:10px;background:var(--campo)}
+.cxCartao .r{font-size:11px;color:var(--suave);text-transform:uppercase;letter-spacing:.3px}
+.cxCartao .v{font-size:19px;font-weight:700;margin:2px 0}
+.cxCartao .s{font-size:11px;color:var(--suave)}
+.cxCartao.destaque{background:var(--azul);border-color:var(--azul);color:#fff}
+.cxCartao.destaque .r,.cxCartao.destaque .s{color:#d2e1f0}
+.cxCartao.neg .v{color:var(--vermelho)}
+.cxLinha{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--borda);font-size:14px}
+.cxLinha:last-child{border-bottom:0}
+.cxLinha .d{min-width:0;flex:1}
+.cxLinha .n{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.cxLinha.tot{font-weight:700;border-top:2px solid var(--borda);border-bottom:0}
+.cxBarra{height:7px;background:var(--borda);border-radius:4px;margin-top:4px;overflow:hidden}
+.cxBarra i{display:block;height:100%;background:var(--azul2);border-radius:4px}
+.cxBanda{display:flex;justify-content:space-between;background:var(--azul);color:#fff;border-radius:8px;padding:9px 10px;font-weight:700;margin-top:6px}
+.cxGrupo{border:1px solid var(--borda);border-radius:10px;padding:9px 10px;margin-bottom:8px}
+.cxGrupo .cab{display:flex;justify-content:space-between;font-weight:700}
+.cxFormas{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:6px;font-size:12px}
+.cxFormas div{background:var(--campo);border-radius:6px;padding:4px 5px}
+.cxFormas b{display:block;font-size:10px;color:var(--suave);font-weight:600}
+.cxOco{border-left:3px solid var(--laranja);padding:6px 10px;margin:6px 0;font-size:13px;white-space:pre-wrap}
+.cxOco b{color:var(--laranja);display:block;margin-bottom:2px}
+.cxAcoes{display:flex;gap:8px}
+.cxAcoes .btn{margin-top:8px}
+/* 1.24.1: nova venda dividida - produtos (esquerda) | itens da venda (direita) */
+main.largo{max-width:1200px}
+/* 1.25.1: confirmacao na propria tela */
+.confirma{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:40;padding:16px}
+.confirma .caixa{background:var(--cartao);border-radius:14px;padding:18px;max-width:420px;width:100%;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.confirma .txt{white-space:pre-wrap;font-size:15px;margin-bottom:6px}
+.divide{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+.col-prod .lista{max-height:62vh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.col-prod .busca{flex-wrap:wrap}
+.col-prod .busca>div{flex:1 1 120px}
+.col-itens{border-left:2px solid var(--borda);padding-left:12px;position:sticky;top:64px;max-height:calc(100vh - 150px);overflow-y:auto}
+.titItens{font-size:14px;margin:0 0 6px;color:var(--azul2)}
+.itemVenda{flex-wrap:wrap;align-items:center}
+.itemVenda input[data-cc]{width:100%}
+.subtotal{text-align:right;font-size:17px;padding:8px 0 2px;border-top:1px solid var(--borda);margin-top:4px}
+.subtotal:empty{display:none}
+.lista .item.naVenda{background:rgba(28,122,88,.10)}
+.lista .item.naVenda [data-inc]{color:var(--verde);font-weight:700}
+@media (max-width:560px){
+  main.largo{padding-left:6px;padding-right:6px}
+  .divide{gap:6px;font-size:13px}
+  .col-itens{padding-left:6px}
+  .col-prod .lista .item{flex-direction:column;gap:2px}
+  .col-prod .lista .item .dir{text-align:left}
+  .itemVenda{gap:4px}
+  .itemVenda>div:first-child{flex:1 1 100%!important}
+  .itemVenda b{font-size:13px;word-break:break-word}
+  .itemVenda input[data-pr]{width:66px!important}
+  .itemVenda .qtd{width:100%;justify-content:flex-end}
+  .itemVenda .qtd button{width:30px;height:30px}
+  .itemVenda .qtd input{width:46px}
+}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:g .8s linear infinite;vertical-align:-2px}
+@keyframes g{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header><h1 id="titulo">App de Vendas</h1><span id="versao" style="font-size:11px;opacity:.8;white-space:nowrap"></span><button id="btnSair" style="display:none">Sair</button></header>
+<main id="tela"></main>
+<nav id="nav" style="display:none">
+  <button data-ir="vendas"><span class="i">&#9776;</span>Vendas</button>
+  <button data-ir="nova"><span class="i">&#43;</span>Nova venda</button>
+  <button data-ir="clientes"><span class="i">&#128100;</span>Clientes</button>
+  <button data-ir="agenda"><span class="i">&#128197;</span>Agenda</button>
+  <button data-ir="estoque" id="navEstoque" style="display:none"><span class="i">&#128230;</span>Estoque</button>
+  <button data-ir="fiscal" id="navFiscal" style="display:none"><span class="i">&#128196;</span>Fiscal</button>
+</nav>
+<div class="carregando" id="carregando"><div><span class="spin"></span> <span id="carregandoTxt">Aguarde...</span></div></div>
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

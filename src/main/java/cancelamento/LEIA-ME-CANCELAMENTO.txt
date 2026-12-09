@@ -1,0 +1,42 @@
+MODULO CANCELAMENTO DE PEDIDO DE VENDA
+=======================================
+
+Menu: Vendas (SD) > Cancelamento de Pedido de Venda  (ou cartao "Cancelar Pedido" no inicio)
+Execucao isolada: java -cp NewSystemV1.jar cancelamento.ModuloCancelamentoPedido
+
+REGRAS
+- Pedido com NF-e, NFC-e ou CF-e (SAT) vinculado NAO pode ser cancelado. O sistema procura:
+    1) notas do Modulo Faturamento (fat_nota / fat_nota_pedido), inclusive "marcado como faturado";
+    2) notas_fiscais com venda_id = numero do pedido e mesmo valor (NFE, NFCE, CFE, SAT);
+    3) NFC-e / NF-e / CF-e emitido no caixa (pedidos_finalizados: mesmo cliente e total, ate 15 min);
+    4) tabelas de CF-e/SAT, se existirem (cfe, cfe_sat, cupom_cfe...) com coluna venda_id/id_venda/id_pedido.
+  Notas CANCELADAS, REJEITADAS, DENEGADAS, DESCARTADAS ou INUTILIZADAS nao bloqueiam.
+- Motivo obrigatorio (minimo 10 caracteres).
+- Exige a senha de DOIS administradores DIFERENTES (lista da tabela usuario, perfil 1, ativos).
+  O primeiro administrador nao aparece na lista da segunda senha.
+
+O QUE O CANCELAMENTO FAZ (tudo numa unica transacao; se algo falhar, nada e gravado)
+1. Devolve ao estoque (produtos.saldo_estoque / produtos.estoque) a quantidade de cada item (itens_venda).
+2. Lanca na ficha do cliente (crediario_movimento), forma_pagamento = CANCELAMENTO:
+     - venda no crediario: CREDITO com o valor em aberto do pedido (zera a divida do pedido);
+       se o cliente ja tinha pago parte, ele fica com credito (saldo negativo) - a tela avisa;
+     - venda a vista: registro de valor 0, so para constar "PEDIDO N CANCELADO" na ficha.
+       A devolucao do dinheiro / estorno do cartao e feita por fora.
+3. Marca o pedido: vendas.status = 'CANCELADO' (coluna criada automaticamente se nao existir).
+4. Grava a auditoria em pedido_cancelamento (motivo, 2 administradores, usuario, IP, itens).
+5. Depois: equipamentos em comodato (chopeiras) ligados ao pedido voltam ao estoque.
+
+ONDE O CANCELAMENTO APARECE
+- Aba "Pedidos Cancelados (historico)" deste modulo.
+- Painel de Pedidos Finalizados do PDV: "[CANCELADO]" antes do cliente, fora da soma.
+- Relatorio de Faturamento do dia: linha "PEDIDOS CANCELADOS (NAO SOMADOS)"; totais sem os cancelados.
+- Relatorio de Produtos Vendidos: coluna "Situacao" (FINALIZADO / CANCELADO); totais e grafico sem os cancelados.
+- Historico do cliente: tipo "PEDIDO CANCELADO". Extrato do crediario: lancamento CANCELAMENTO.
+- Impressao do pedido: "*** PEDIDO CANCELADO ***".
+- Bloqueios: nao emite NFC-e / NF-e nem Ordem de Entrega A4 de pedido cancelado;
+  o Modulo Faturamento e a Integracao entre Filiais ignoram pedidos cancelados.
+
+TABELA CRIADA
+  pedido_cancelamento (id, venda_id UNICO, data_cancelamento, data_venda, id_cliente, nome_cliente,
+                       valor_total, valor_estorno, forma_pagamento, eh_crediario, motivo,
+                       admin_autorizador_1, admin_autorizador_2, usuario, ip_terminal, itens)

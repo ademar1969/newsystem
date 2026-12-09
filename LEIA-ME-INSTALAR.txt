@@ -1,0 +1,16 @@
+PACOTE ACUMULADO - 19/10/2026 (substitui os zips anteriores de hoje)
+====================================================================
+Contem TODOS os arquivos alterados/novos desde o projeto enviado (br.com.newsystemSefaz.zip):
+Carta de Correcao, entrada pela chave, logo (DANFE / CC-e / Orcamento / telas / Configuracao Fiscal),
+DANFE em A4 inteiro, Monitor em abas, icones 30% menores e o MODULO DE E-MAIL.
+
+COMO INSTALAR
+  1. APAGUE (se ainda existirem) as copias duplicadas que causavam erro de compilacao:
+       src/main/java/faturamento/ConfigFiscal.java
+       src/main/java/faturamento/DanfeNfePdf.java
+  2. Copie a pasta src deste zip por cima da pasta src do projeto (substituir arquivos).
+  3. Copie logo.png para C:\certificados\logo.png (ou escolha outro em
+     Configuracao Fiscal > Parametros > Logo da empresa).
+  4. Gere o JAR e configure o e-mail (LEIA-ME-EMAIL.txt).
+
+Detalhes de cada parte nos outros LEIA-ME deste zip.

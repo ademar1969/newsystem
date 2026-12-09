@@ -1,0 +1,40 @@
+AGENTE DE INTEGRACAO (filial -> servidor externo MSSQL) - 05/11/2026
+===================================================================
+Usa a integracao que ja existe (integracao.properties: MSSQL_HOST / banco / usuario), so que
+sozinho, de tempos em tempos, sem abrir o modulo de Integracao.
+
+ONDE: menu Agentes > Agente de Integracao  (ou Agentes > Central dos Agentes)
+      Marque "Enviar sozinho a cada N min" e Salvar. Liga junto com o sistema.
+
+O QUE ENVIA A CADA CICLO
+  VENDAS    rotina de faturamento de sempre: regrava hoje e os 2 dias anteriores.
+  PRODUTOS  SO o CADASTRO dos novos e dos que tiveram QUALQUER alteracao em:
+            descricao, unidade, preco de venda, preco com margem, custo, margem,
+            NCM, EAN, codigo, grupo, CFOP.
+  ESTOQUE   NUNCA. Cada loja (matriz e filiais) tem o seu estoque: o agente nao envia saldo,
+            nao mexe no INT_ESTOQUE e nao envia movimentos / transferencias.
+1x POR DIA (primeiro envio do dia, ou botao "Sincronizacao completa"):
+  cadastro de todos os produtos (desativa no servidor os que sairam desta filial), sem estoque,
+  e vendas dos ultimos DIAS_FATURAMENTO dias.
+ATENCAO: o botao "SINCRONIZAR TUDO" do modulo Integracao (e o automatico daquele modulo)
+  continua sendo a rotina antiga, que envia estoque. Use o agente no lugar dele.
+
+COMO SABE O QUE MUDOU
+  Tabela nova no MySQL da filial: int_produto_enviado (controle, chave, impressao digital do
+  cadastro, saldo, data do envio). So e atualizada DEPOIS que o servidor confirmou.
+  Servidor fora do ar -> nada e marcado -> vai tudo no proximo ciclo.
+  "Reenviar todos os produtos" apaga esse controle e manda tudo de novo.
+
+SERVIDOR (MSSQL)
+  Usa as mesmas tabelas: INT_PRODUTO, INT_PRODUTO_FILIAL, INT_ESTOQUE, INT_FATURAMENTO_*.
+  Na primeira vez cria (se faltarem) as colunas PRECO_MARGEM e MARGEM no INT_PRODUTO.
+  Cada envio fica registrado no INT_LOG_SINCRONIZACAO (tipo PRODUTOS / FATURAMENTO).
+  O agente NAO usa o INT_ESTOQUE.
+  Varios computadores na mesma filial: so um envia por vez.
+
+ARQUIVOS
+  Novos:     integracao/AgenteIntegracao.java, integracao/TelaAgenteIntegracao.java
+  Alterados: integracao/Modelos.java (preco com margem, margem), integracao/RepositorioFilial.java
+             (le essas colunas), integracao/RepositorioIntegrador.java (enviarCadastroProdutos: so cadastro),
+             agente/CentralAgentes.java, visao/TelaMenuPrincipal.java
+  Config:    agente_integracao.properties (pasta do sistema) - criado pela tela.

@@ -1,0 +1,86 @@
+ENTRADA DE NF-e - NOVO LAYOUT, CONSULTAS E ETIQUETAS DE IDENTIFICAÇÃO
+=====================================================================
+
+1. LAYOUT DA ENTRADA DE NF-e (nenhuma regra foi alterada)
+---------------------------------------------------------
+- Abre em JANELA PRÓPRIA, maximizada (usa toda a resolução). Se já estiver aberta, só vem para a frente.
+  Também vale quando a nota chega pelo módulo "Notas da SEFAZ".
+- Parte de cima (~20%): botões, fornecedor e dados da nota com valores em NEGRITO,
+  quadro de impostos compacto (2 linhas; passe o mouse para ver o nome completo e a explicação).
+- Parte de baixo (~80%): grid de produtos.
+- Organizada para 1024 x 768. Em telas com menos de 1280 px de largura a grid abre COMPACTA:
+  as colunas Cód. forn., Origem, Impostos e Custo ant. ficam escondidas e aparecem na dica (tooltip)
+  da Descrição e do CUSTO. O botão "Todas as colunas" mostra a grid completa.
+- Os avisos da leitura viraram a aba "Avisos (n)" e um alerta no rodapé (clique para abrir).
+- Rodapé: botões Escolher produto | Aceitar sugestões | Etiquetas... | INCLUIR NOTA.
+
+2. NOVAS ABAS
+-------------
+- "Notas lançadas": notas que entraram, por período e filtro (fornecedor, CNPJ, número ou chave).
+  Embaixo, os itens da nota selecionada com Código, Controle, Qtd de entrada, Estoque atual,
+  Localização, Custo e Preço. Itens NOVOS em laranja.
+- "Produtos novos": relação dos produtos cadastrados pelas notas (ação "Cadastrar novo"),
+  com código, controle, estoque atual e localização. Filtros "Só sem localização" e "Só com estoque".
+- As duas abas consultam ao abrir e atualizam depois de cada INCLUIR NOTA.
+
+3. ETIQUETA DE IDENTIFICAÇÃO
+----------------------------
+Campos (configuráveis): DESCRIÇÃO, CÓDIGO DO PRODUTO (codigo_produto), CONTROLE, LOCALIZAÇÃO
+(armazém / corredor / prateleira / posição do cadastro de produtos) e código de barras CODE 128 do código.
+
+Onde imprimir:
+- Depois de INCLUIR NOTA o sistema pergunta se quer imprimir as etiquetas da nota.
+- Botão "Etiquetas..." no rodapé (itens já vinculados da nota em tela).
+- Aba "Notas lançadas": "Etiquetas da nota..." ou "Etiquetas dos selecionados...".
+- Aba "Produtos novos": "Etiquetas de todos..." ou "Etiquetas dos selecionados...".
+
+Quantidade:
+- "Quantidade que entrou": 1 etiqueta por unidade que entrou no estoque (Qtd × Fator).
+  Quantidade fracionada (KG, M...) = 1 etiqueta.
+- "Apenas 1 etiqueta de cada item".
+- A coluna Etiquetas pode ser alterada item a item; a caixa Imprimir tira o item da impressão.
+- Acima de 200 etiquetas o sistema pede confirmação.
+
+Configuração (botão "Configurar etiqueta...", salva em config/etiqueta.properties):
+- Formato ESC/POS: a impressora térmica de cupom (bobina 80/58 mm) configurada em
+  Cadastros > Impressora Térmica. Opção de cortar o papel a cada etiqueta (ou linha tracejada
+  e corte só no final). Código de barras NATIVO ou IMAGEM (para impressoras sem o comando nativo).
+- Formato ZPL: impressora de etiquetas (Zebra, Elgin L42 Pro / Argox em modo ZPL).
+  Tamanho da etiqueta em mm (padrão 50 x 30), 203 ou 300 dpi e margens em pontos.
+  As cópias vão pelo comando ^PQ (rápido, mesmo com muitas etiquetas).
+- Enviar para: a mesma térmica do sistema, outra impressora instalada no Windows (RAW pelo spooler)
+  ou impressora de rede (IP, porta 9100).
+- "Imprimir teste" imprime 1 etiqueta de exemplo. A prévia mostra como fica.
+
+ARQUIVOS
+--------
+Alterados:
+   entrada/ModuloEntradaNF.java          layout (topo compacto, grid 80%, modo compacto, abas, botão Etiquetas)
+   visao/TelaMenuPrincipal.java          abre a Entrada de NF-e em janela própria maximizada
+Novos:
+   entrada/ConsultaEntradaRepository.java  consultas das notas / itens / produtos novos (somente leitura)
+   entrada/PainelNotasEntrada.java         aba "Notas lançadas"
+   entrada/PainelProdutosNovos.java        aba "Produtos novos"
+   entrada/DialogoEtiquetas.java           seleção e quantidade das etiquetas
+   entrada/UiConsulta.java                 utilitários de tela das consultas
+   etiqueta/ConfigEtiqueta.java            configuração (config/etiqueta.properties)
+   etiqueta/ImpressoraEtiqueta.java        gera ESC/POS ou ZPL e envia
+   etiqueta/PreviaEtiqueta.java            desenho da prévia
+   etiqueta/DialogoConfigEtiqueta.java     tela de configuração
+Nenhuma tabela nova: as consultas usam notas_entrada, notas_entrada_itens, produtos e produto_complemento.
+
+MÓDULO ETQ - IMPRESSÃO DE ETIQUETAS (versão 1.10.0)
+===================================================
+Menu Estoque > "ETQ - Impressão de Etiquetas" (Ctrl+Shift+T) ou cartão "Etiquetas" na tela inicial.
+Subabas: 1. Produtos | 2. Notas de entrada | 3. Texto livre | 4. Histórico / última impressão | 5. Impressora.
+
+- Tipo de impressora "Driver do Windows": imprime pelo driver de qualquer impressora instalada; cada etiqueta é uma
+  página de LARGURA x ALTURA (mm). Margens em pontos da impressora (203 dpi: 8 pontos = 1 mm).
+- "Teste de medida": imprime uma moldura no tamanho configurado. Tem que sair inteira na borda da etiqueta.
+- Histórico: tabela etiqueta_impressao (lote, data, usuario, estacao, origem, controle, codigo_produto, descricao,
+  localizacao, texto, barras, quantidade). Criada sozinha na primeira impressão/consulta.
+Arquivos novos: etiqueta/ModuloEtiquetas.java, EtiquetaRepository.java, PainelConfigEtiqueta.java,
+  DesenhoEtiqueta.java, ImpressaoGraficaEtiqueta.java.
+- Corte: NAO | FIM | CADA (config: corte=). Etiquetas por linha: porLinha (1-6) e espacoColunasMm.
+  Distância entre etiquetas: distanciaMm; sensor: GAP | MARCA | CONTINUO (ZPL ^MNY/^MNM/^MNN; no contínuo ^LL soma a distância).
+- Teste de distância: 3 linhas com régua (mm). Calibrar sensor (ZPL): ^JUS + ~JC.

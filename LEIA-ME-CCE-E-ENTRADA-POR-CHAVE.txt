@@ -1,0 +1,49 @@
+ATUALIZACAO 19/10/2026 - Compilacao, CC-e e entrada por chave
+=============================================================
+
+1) ERRO DE COMPILACAO (DanfeNfePdf) - CORRIGIDO
+   Causa: copias de ConfigFiscal.java e DanfeNfePdf.java foram parar na pasta
+   src/main/java/faturamento/ (elas sao do pacote "fiscal" e ficaram duplicadas).
+   >>> APAGUE estes dois arquivos do seu projeto:
+         src/main/java/faturamento/ConfigFiscal.java
+         src/main/java/faturamento/DanfeNfePdf.java
+   As versoes certas (com o logo) sao as de src/main/java/fiscal/.
+
+2) CANCELAMENTO DE NF-e - JA EXISTE NO SISTEMA (nada novo para instalar)
+   Menu Vendas (SD) > "Cancelamento de NF-e / NFC-e na SEFAZ (senha de administrador)".
+   Consulta a nota na SEFAZ, envia o evento 110111, grava o XML, marca CANCELADA nas tabelas
+   e oferece cancelar o pedido (estoque/crediario). Ver ALTERACOES-CANCELAMENTO-NOTA.txt.
+
+3) CARTA DE CORRECAO ELETRONICA (CC-e) - NOVO
+   Menu Vendas (SD) > "Carta de Correcao Eletronica - CC-e da NF-e (senha de administrador)"
+   - Lista as NF-e autorizadas (caixa e Faturamento), ultimos 30 dias (filtro por numero/CPF/cliente/chave).
+   - Mostra as cartas ja emitidas para a nota. A carta nova SUBSTITUI a anterior: o texto da
+     ultima ja vem preenchido para completar.
+   - Correcao de 15 a 1000 caracteres; ate 20 cartas por nota; prazo usual 30 dias.
+   - Envia o evento 110110 assinado com o certificado A1 e a senha de um administrador.
+   - Grava:  XML   PASTA_NFCE\CNPJ\xml\CHAVE-cce-NN.xml   (guardar 5 anos)
+             PDF   PASTA_NFCE\CNPJ\CCE_CHAVE_NN.pdf       (DACCe, com o logo do LOGO_DANFE)
+             tabela nova nota_carta_correcao (criada sozinha)
+   - Aba "Cartas emitidas (historico)" para reimprimir.
+   NAO pode corrigir: valores, impostos, preco, quantidade, base de calculo, aliquota,
+   remetente/destinatario, data de emissao/saida.
+
+4) ENTRADA NO ESTOQUE PELA CHAVE (Notas da SEFAZ) - NOVO
+   Menu Estoque (MM) > Notas da SEFAZ > botao "Buscar pela chave (F8)".
+   Digite ou leia no leitor de codigo de barras a chave do DANFE do fornecedor. O sistema:
+     a) consulta a nota pela chave na SEFAZ (Distribuicao DF-e), mesmo que ainda nao tenha
+        chegado pela "Consultar SEFAZ (F5)";
+     b) se a SEFAZ ainda nao liberou a nota, envia a Ciencia da Operacao e baixa o XML;
+     c) mostra a nota na lista e manda para a Entrada de NF-e (mesmas conferencias de sempre:
+        assinatura digital, destinatario, nota ja importada). Nada entra no estoque sem o
+        INCLUIR NOTA da Entrada.
+   Limite da SEFAZ: 20 consultas por chave por hora (o sistema para em 19).
+   NFC-e (modelo 65) nao e distribuida pela SEFAZ: continua por "Importar XML (F7)".
+   (A tela Entrada de NF-e continua com o botao "Baixar da SEFAZ (chave)", que ja existia.)
+
+ARQUIVOS
+  apagar:    faturamento/ConfigFiscal.java, faturamento/DanfeNfePdf.java
+  novos:     cartacorrecao/ModuloCartaCorrecao.java, fiscal/CartaCorrecaoService.java, fiscal/DaccePdf.java
+  alterados: fiscal/sefaz/SefazNfeClient.java, entrada/ModuloNotasSefaz.java, visao/TelaMenuPrincipal.java
+
+TESTE RECOMENDADO: emita uma CC-e em HOMOLOGACAO (AMBIENTE=2) antes de usar em producao.

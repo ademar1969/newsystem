@@ -1,0 +1,76 @@
+# ================================================================
+# MODELO DO ARQUIVO DO EMITENTE (chave de emissao da nota fiscal)
+# ----------------------------------------------------------------
+# CADA CLIENTE TEM O SEU ARQUIVO. Nao copie o de outra empresa.
+# Forma recomendada: Cadastros > Configuracao Fiscal do Emitente [Admin]
+# (a tela cria/atualiza o arquivo sozinha).
+#
+# Ou copie este modelo para C:/certificados/emitente.properties (local padrao)
+# e preencha. Ordem de busca (vale o primeiro que existir):
+#   1. java -Demitente.arquivo=D:/Loja/emitente.properties -jar NewSystem.jar
+#   2. variavel de ambiente NEWSYSTEM_EMITENTE
+#   3. <fiscal><emitente>D:/Loja/emitente.properties</emitente></fiscal> no configuracao.xml
+#   4. C:/certificados/emitente.properties   (padrao)
+#   5. C:/certificado/emitente.properties
+#   6. emitente.properties na pasta do .jar
+#   7. emitente.properties na pasta de onde o sistema foi iniciado
+# O arquivo em uso aparece na barra de status do menu principal ("Emitente:").
+# Se o CNPJ do arquivo nao for de uma empresa da tabela "empresa", a emissao e bloqueada.
+#
+# Dados do emitente em branco (CNPJ, razao social, IE, endereco, UF, CEP)
+# sao completados pela tabela "empresa".
+# Em caminhos use / ou \\ (ex.: C:/certificados/loja.pfx)
+# ================================================================
+CNPJ_EMITENTE=
+NOME_EMITENTE=
+IE_EMITENTE=
+IM=
+CRT=1
+ENDERECO=
+NRO=
+BAIRRO=
+MUNICIPIO=
+COD_MUNICIPIO=
+UF=
+CODIGO_UF=
+CEP=
+
+FONE=
+
+# --- Emissao DIRETA na SEFAZ (certificado A1 desta empresa) ---
+# 1 = producao, 2 = homologacao (comece SEMPRE em homologacao)
+AMBIENTE=2
+CERT_PATH=C:/certificados/empresa.pfx
+CERT_PASSWORD=
+# QR Code da NFC-e: 3 = NT 2025.001, sem CSC (padrao) | 2 = com CSC_ID e CSC
+QRCODE_VERSAO=3
+CSC_ID=
+CSC=
+# Responsavel tecnico (grupo infRespTec). Preencha se a SEFAZ exigir (rejeicao 972).
+RESP_TEC_CNPJ=
+RESP_TEC_CONTATO=
+RESP_TEC_EMAIL=
+RESP_TEC_FONE=
+
+# --- Parametros ---
+MODELO=65
+SERIE=1
+SERIE_NFE=1
+CFOP=5102
+CST=102
+CST_ST=500
+CEST=
+# Origem da mercadoria (0 = nacional) e aliquota de ICMS (usada so com CST 00, Regime Normal)
+ORIGEM=0
+ALIQ_ICMS=18
+# PIS/COFINS: Simples Nacional = 49 (ou 99); 04 a 09 = sem incidencia; 01/02 = tributado (aliquota 0)
+PIS_CST=49
+COFINS_CST=49
+TERMINAL=
+NUM_CAIXA=1
+LOJA=
+PASTA_NFCE=C:/nfce
+IMPRESSAO_NFCE=ABRIR
+IMPRESSORA_NFCE=
+COLUNAS_CUPOM=48
+IMPRESSAO_NFE=ABRIR

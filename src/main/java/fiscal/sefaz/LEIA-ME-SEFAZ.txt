@@ -1,0 +1,71 @@
+EMISSAO DIRETA NA SEFAZ (sem BrasilNFe)
+=======================================
+
+A NFC-e (caixa), a NF-e (caixa) e a NF-e do Modulo Faturamento agora sao geradas, assinadas
+e transmitidas pelo proprio sistema, direto para a SEFAZ-SP, com o certificado A1 da empresa.
+A BrasilNFe (token MEU_TOKEN) nao e mais usada.
+
+ARQUIVOS NOVOS (pacote fiscal.sefaz)
+------------------------------------
+NotaFiscal.java        dados da nota (ide, destinatario, itens, transporte, cobranca, pagamento)
+NfeXml.java            gera o XML 4.00 na ordem do schema + chave de acesso + infNFeSupl (QR Code)
+AssinaturaXml.java     assinatura XMLDSig (RSA-SHA1, C14N) com o certificado A1
+SefazNfeClient.java    autorizacao (sincrona + consulta do recibo), consulta pela chave,
+                       status do servico, cancelamento (110111) e inutilizacao
+WebServicesSefaz.java  enderecos da SEFAZ-SP (NF-e e NFC-e, producao e homologacao)
+MunicipioIbge.java     codigo IBGE da cidade do cliente (API do IBGE + cache em ~/.newsystem)
+
+Em fiscal: DanfcePdf.java (DANFCE 80 mm com QR Code), DanfeNfePdf.java (DANFE A4),
+TelaFerramentasSefaz.java (menu Vendas > Ferramentas SEFAZ, exige administrador).
+Removidos: BrasilNfeClient.java, CarimboPedidoPdf.java.
+
+CONFIGURACAO (Cadastros > Configuracao Fiscal do Emitente)
+---------------------------------------------------------
+CERT_PATH / CERT_PASSWORD   certificado A1 (.pfx) DESTA empresa e a senha  (obrigatorio)
+AMBIENTE                    2 = homologacao (teste) | 1 = producao
+COD_MUNICIPIO / CODIGO_UF   IBGE do emitente (ex.: Valinhos 3556206, SP 35)
+CRT                         1 = Simples Nacional | 3 = Regime Normal
+CST / CST_ST                Simples: 102 e 500  | Normal: 00 (usa ALIQ_ICMS), 40/41/50 e 60
+PIS_CST / COFINS_CST        Simples: 49 (ou 99)
+QRCODE_VERSAO               3 = sem CSC (padrao, NT 2025.001) | 2 = usa CSC_ID e CSC
+RESP_TEC_*                  responsavel tecnico (infRespTec); preencha se a SEFAZ pedir (rejeicao 972)
+FONE                        telefone do emitente (opcional)
+
+Depois de salvar, use o botao "Testar SEFAZ": abre o certificado e consulta o status (107 = em operacao).
+
+PRIMEIRO TESTE
+--------------
+1. AMBIENTE=2 (homologacao). Emita uma NFC-e e uma NF-e de teste.
+   Em homologacao a SEFAZ exige o texto "...EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL"
+   (o sistema coloca sozinho no 1o item da NFC-e e no nome do destinatario).
+2. Com tudo autorizado, troque para AMBIENTE=1 e ajuste a numeracao de producao
+   (tela Sequencia de Notas / tabela controle_numeracao).
+
+CERTIFICADOS DA SEFAZ (erro "PKIX path building failed")
+--------------------------------------------------------
+Os servidores da SEFAZ usam certificados da ICP-Brasil, que nem sempre estao no Java.
+Coloque o arquivo truststore_sefaz.jks (senha changeit) na pasta do sistema, com as
+cadeias da ICP-Brasil (o mesmo usado pela Distribuicao DF-e / Notas da SEFAZ).
+
+ARQUIVOS GERADOS (PASTA_NFCE/CNPJ)
+----------------------------------
+NFCE_<num>_T<tentativa>_enviado.xml  / _retorno.log      cada envio e a resposta da SEFAZ
+xml/<chave>-nfce.xml  xml/<chave>-nfe.xml                XML autorizado (nfeProc) - GUARDAR 5 ANOS
+xml/<chave>-cancelamento.xml  xml/INUT_*.xml             eventos
+DANFE_NFCE_<chave>.pdf  DANFE_NFE_<chave>.pdf            DANFCE / DANFE (gerados de novo pelo XML se sumirem)
+
+SEM RESPOSTA DA SEFAZ
+---------------------
+Se a SEFAZ nao responder, a nota fica SEM_RESPOSTA e o numero e mantido. No proximo F12 o
+sistema CONSULTA a chave antes de reenviar: se ja estava autorizada, recupera o protocolo
+(nao emite em dobro); se nao consta (217), emite normalmente.
+
+LIMITES CONHECIDOS
+------------------
+- Somente SP (enderecos em WebServicesSefaz). Outras UFs: incluir os enderecos.
+- Sem contingencia offline da NFC-e (tpEmis 9) e sem EPEC.
+- ICMS suportado: CSOSN 102/103/300/400/500/900 e CST 00/40/41/50/60. Sem IPI, sem DIFAL (ICMSUFDest).
+- Reforma Tributaria (IBS/CBS): grupo ainda NAO enviado. Para o Simples Nacional a obrigacao
+  comeca em 2027; para o Regime Normal a SEFAZ ainda nao rejeita (rejeicao 1115 adiada).
+  Acompanhar a NT 2025.002 antes de a validacao entrar em producao.
+- Valor aproximado dos tributos (Lei 12.741) nao e calculado (antes vinha da BrasilNFe/IBPT).

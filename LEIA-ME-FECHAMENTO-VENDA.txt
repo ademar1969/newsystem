@@ -1,0 +1,27 @@
+NOVO FECHAMENTO DA VENDA (tela de Recebimento - F12 no PDV)
+
+Como fica
+1) F12 no PDV abre o fechamento.
+2) Escolha a forma de pagamento (botoes ou teclas):
+     F5 Dinheiro  -> aparece o campo "Valor recebido" e o troco e calculado enquanto digita
+     F6 PIX       -> o QR Code aparece ao escolher o documento; so segue com o PIX confirmado
+     F7 Crediario -> faturar depois (vai para a ficha do cliente, nao entra no caixa)
+     F8 Cartao de credito
+     F4 Cartao de debito (mantido para quem ja usava)
+3) Depois do pagamento aparecem os botoes de documento:
+     F9  NFC-e CUPOM -> transmite para a SEFAZ e imprime na termica (o campo CPF continua o mesmo)
+     F11 SO PEDIDO   -> grava a venda e manda o pedido direto para a impressora termica
+                        (crediario: sai o comprovante com assinatura/RG/codigo de barras)
+     F10 NF-e        -> grava a venda e abre o modulo de Nota Fiscal (Faturamento) ja com o pedido
+                        (exige cliente cadastrado)
+4) Venda acima de R$ 1.000,00: pede a senha de um administrador antes de emitir/imprimir
+   (uma vez por venda; se a NFC-e for rejeitada, a nova tentativa nao pede de novo).
+
+- Nao existe mais a segunda pergunta "Qual documento deseja emitir?" depois de fechar.
+- F12 dentro da tela nao emite nada: so leva o cursor para o passo que falta.
+
+Este pacote tambem traz a correcao da tela "Notas emitidas" (notas do caixa que sumiam),
+o campo Localizar e o SQL CONFERIR_NOTAS_856_858.sql.
+
+Instalar pelo projeto: extraia na pasta br.com.newsystemSefaz (onde fica o pom.xml),
+substitua os arquivos e gere o JAR. Ou use o NewSystemV1.jar pronto do outro pacote.

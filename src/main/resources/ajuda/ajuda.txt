@@ -1,0 +1,362 @@
+# =====================================================================
+#  Textos do Dema - ajuda do NewSystem
+#
+#  == CODIGO | Titulo           um topico (varios codigos: separe por virgula)
+#  == @Comeco do titulo | ...   vale para a aba / janela cujo titulo comeca assim
+#  {dica} {atencao} {feliz}     expressao do Dema na fala (padrao: normal)
+#  - item                       lista
+#  *texto*                      negrito
+#  --                           proxima fala
+#
+#  Para corrigir sem gerar o jar: copie este arquivo para a pasta do
+#  NewSystemV1.jar com o nome ajuda.txt e edite. Ele tem prioridade.
+# =====================================================================
+
+== BEMVINDO | Olá! Eu sou o Dema
+{feliz} Olá! Eu sou o *Dema* e vou te ajudar a usar o *NewSystem*.
+Sempre que tiver dúvida, clique no botão *?* azul lá em cima, ao lado do seu nome, ou aperte *Ctrl+F1*. Eu apareço e explico a tela que está aberta.
+--
+{dica} Cada módulo abre numa *aba*, logo abaixo do topo. Você pode deixar várias abertas e trocar entre elas.
+- *Ctrl+W* fecha a aba atual
+- *Ctrl+PgUp / Ctrl+PgDn* troca de aba
+- *Ctrl+Q* sai do sistema
+--
+{dica} Quer conhecer tudo o que o sistema faz? Use o menu *Ajuda > Dema: conheça os módulos*. Eu explico cada módulo, um por um.
+--
+Também posso falar em voz alta: clique no *alto-falante* aqui embaixo para ligar a voz (ou em *Ajuda > Voz do Dema*). Pode me arrastar para qualquer canto da tela. *Esc* me fecha.
+--
+{feliz} É isso! Boas vendas!
+
+== MODULOS | Os módulos do NewSystem
+{feliz} Vou te apresentar os módulos do NewSystem. Eles estão separados em três grupos: *Vendas e Atendimento*, *Cadastros* e *Sistema*. Todos abrem pela tela *Início* ou pelos menus lá em cima.
+--
+*Vendas e Atendimento* (parte 1):
+- *Tela de Vendas / PDV* (F1): o caixa. Lança os produtos, escolhe o cliente e finaliza a venda com F12.
+- *Orçamentos* (Ctrl+O): monta orçamentos em A4 ou 80mm e converte em venda.
+- *Monitor Tempo Real*: mostra as pré-vendas que estão sendo digitadas nos caixas e o crediário.
+- *Crediário*: ficha do cliente que compra a prazo e as baixas dos pagamentos.
+--
+*Vendas e Atendimento* (parte 2):
+- *Contas PIX*: chave e QR Code do PIX e a baixa dos recebimentos.
+- *Módulo Faturamento* (Ctrl+F): emite a NF-e dos pedidos, inclusive juntando vários pedidos numa nota só.
+- *Cancelar Pedido*: estorna um pedido sem nota e devolve os itens ao estoque (pede 2 senhas).
+- *Devolução / Troca*: o produto volta ao estoque e o cliente fica com crédito.
+- *Relatórios*: vendas, estoque, fiscal e financeiro.
+--
+*Cadastros*:
+- *Clientes* (F2): incluir e alterar clientes, com consulta do CNPJ na Receita.
+- *Produtos* (F3): cadastro dos produtos, preços, NCM e estoque.
+- *Usuários* (Ctrl+U): quem usa o sistema, perfil e senha.
+- *Empresas* (Ctrl+E): dados da empresa e das filiais.
+- *Sequência de Notas*: a numeração da NF-e e da NFC-e (pede 2 senhas).
+--
+*Sistema* (parte 1):
+- *Estoque de Materiais*: ficha *Kardex* de cada produto (toda entrada e saída), ajustes e inventário.
+- *Entrada de NF-e* (F4): dá entrada na nota do fornecedor pelo XML ou pelo PDF.
+- *Notas da SEFAZ* (Ctrl+D): baixa as NF-e que os fornecedores emitiram para a loja, usando o certificado.
+--
+*Sistema* (parte 2):
+- *Backup*: cópia de segurança do banco de dados.
+- *Importar Dados*: produtos por planilha Excel e clientes de outro sistema.
+- *Produtos Controlados* (Ctrl+L): chopeiras e equipamentos emprestados em comodato.
+- *Integração Filiais* (Ctrl+I): produtos, estoque e transferências entre as lojas.
+--
+{dica} Dentro de qualquer módulo, clique no *?* lá em cima (ou *Ctrl+F1*) e eu explico aquela tela em detalhe.
+
+== @INÍCIO | Tela inicial
+Esta é a tela *Início*. Os módulos estão em cartões, separados por assunto: *Vendas e Atendimento*, *Cadastros* e *Sistema*.
+Clique no cartão para abrir o módulo numa aba. No cartão aparece também o *atalho de teclado*, quando existe.
+--
+{dica} Os cartões com a etiqueta laranja *ADMIN* são só para *administradores*.
+No topo aparecem a *empresa* e o *CNPJ* configurados e a *versão* do sistema. No rodapé, as mensagens do sistema.
+
+== @VENDAS / PDV | Tela de Vendas / PDV
+Esta é a *Tela de Vendas*, o caixa.
+- Procure o produto pelo *código*, pelo *EAN* (leitor) ou pela *descrição* e tecle *Enter* para lançar.
+- O último item lançado fica no *topo* da lista.
+- Para mudar a quantidade, edite a coluna *Qtd* ou use as setas.
+--
+{dica} Atalhos do caixa:
+- *F1* Nova venda (cancela a atual e devolve os itens ao estoque)
+- *F2* Ficha / cadastro de cliente
+- *F3* Usar o cliente da ficha nesta venda
+- *Delete* remove o item selecionado
+- *F10* Monitor dos caixas
+- *F12* Finalizar a venda
+--
+{atencao} O estoque é baixado *na hora* que o item é lançado. Por isso, para desistir de uma venda use *Nova Venda (F1)*: os itens voltam ao estoque.
+Se o sistema fechar no meio de uma venda, na próxima vez ele pergunta se quer *continuar a pré-venda* ou *cancelar e estornar o estoque*.
+--
+Ao finalizar (*F12*), escolha a forma de pagamento e o documento:
+- *F9* Cupom Fiscal (NFC-e): confere o NCM e pergunta o CPF/CNPJ
+- *F10* Nota Fiscal (NF-e): abre o módulo de nota com o pedido
+- *F11* Pedido: térmica, A4 ou e-mail
+- *F1* Nenhum: só registra a venda
+--
+{dica} À direita ficam as *Pré-Vendas em Aberto* e os *Pedidos Finalizados*.
+Na lista de pedidos, a coluna *Documento* mostra o cupom ou a nota de cada pedido. Clique nele: a NF-e abre o *DANFE* e o cupom abre para imprimir. Duplo clique no pedido emite o documento.
+
+== @ORÇAMENTOS | Orçamentos
+Aqui você monta *orçamentos* para o cliente.
+- *F2* busca o cliente no cadastro, *F3* vai para a pesquisa de produtos.
+- *Enter* ou duplo clique inclui o produto. *Qtd* e *Preço* podem ser editados na lista.
+- *F5* salva, *F6* PDF A4, *F7* térmica 80mm, *E-mail* envia o PDF.
+--
+{dica} Para vender:
+- *F9 Converter em Venda*: leva o orçamento inteiro para o caixa e baixa o estoque.
+- *F8 Converter Selecionados*: marque (✔) só os itens que o cliente vai levar agora. O resto continua no orçamento.
+--
+{atencao} Converteu por engano ou o cliente desistiu? Use *Voltar p/ Orçamento*. Os itens saem do caixa, o estoque volta e o orçamento fica *ABERTO* de novo.
+Só funciona enquanto a venda não foi finalizada no caixa. Se já virou pedido ou nota, é preciso cancelar a venda.
+--
+Na aba *Consultar Orçamentos* você procura por situação (abertos, convertidos, cancelados), cliente e período.
+
+== @MONITOR TEMPO REAL | Monitor Tempo Real
+O *Monitor* mostra, ao vivo, as *pré-vendas* que estão sendo digitadas em cada caixa e a situação do *crediário*.
+Ele se atualiza sozinho. Também abre pelo *F10* na Tela de Vendas.
+--
+{dica} Use para acompanhar o movimento da loja sem sair do seu lugar.
+
+== @CREDIÁRIO | Crediário
+O *Crediário* é a ficha dos clientes que compram *a prazo*.
+- Escolha o cliente para ver o que ele deve e o histórico.
+- Registre os *pagamentos* (baixas) quando ele pagar.
+--
+{atencao} Algumas operações, como *estornar uma baixa*, pedem a senha de um *administrador*.
+
+== @CONTAS PIX | Contas PIX
+Em *Contas PIX* ficam a *chave PIX* da loja e o *QR Code* para o cliente pagar.
+Aqui também se faz a *baixa* dos pagamentos recebidos por PIX.
+
+== @FATURAMENTO, @NOTA FISCAL | Módulo Faturamento (NF-e)
+O *Faturamento* emite a *NF-e* dos pedidos, principalmente os do *crediário*.
+- Lance o pedido pelo número ou pelo *código de barras* do comprovante.
+- Pode juntar *vários pedidos* do mesmo cliente numa nota só.
+--
+{dica} Antes de transmitir, use *Verificar Erros*: confere o cadastro do cliente (CPF/CNPJ, IE, endereço) e os produtos (NCM, valores).
+Depois de autorizada, o *DANFE* fica disponível para imprimir e enviar por e-mail com o XML.
+--
+Nos *Itens a serem faturados*, a última coluna é a *Observação (opcional)*: escolha *Consignado*, *Com defeito*, *Troca*, *Brinde* ou digite outro texto. Ela sai na nota junto do item.
+A *observação da nota* (aba Mensagem / observação) fica guardada no cliente e já vem preenchida no próximo faturamento dele.
+--
+Em *Outras opções* fica a *Devolução de compra*: a NF-e de devolução de mercadoria ao fornecedor, feita a partir da nota de compra.
+
+== DIALOGODEVOLUCAOCOMPRA, @DEVOLUÇÃO DE COMPRA | Devolução de compra (NF-e ao fornecedor)
+Aqui você emite a *NF-e de devolução* de mercadoria ao *fornecedor*. Abre pelo *Faturamento*, botão laranja *Devolução de compra*.
+- *1* Escolha a *nota de compra* (as notas da *Entrada de NF-e*). Pesquise pelo fornecedor, CNPJ, número ou chave.
+- *2* Marque os *itens* e digite a *quantidade a devolver*, na unidade da nota do fornecedor.
+- *3* Escreva o *motivo* (ex.: mercadoria com defeito) e clique em *Emitir NF-e de devolução*.
+--
+{dica} O sistema monta a nota sozinho:
+- *Nota de compra referenciada* (a chave dela vai na devolução)
+- *CFOP* 5202 (6202 de outro estado); mercadoria com ST: 5411 (6411)
+- *ICMS, ICMS-ST e IPI* da compra, proporcionais à quantidade devolvida
+Os valores aparecem na tabela antes de emitir. Use *Pré-visualizar DANFE* para conferir sem gastar número.
+--
+{atencao} O sistema precisa do *XML da nota de compra* (é dele que vêm os impostos de cada item). Se aparecer "XML não encontrado", clique em *Localizar XML da compra* e escolha o arquivo.
+Depois de *autorizada*, o *estoque* dos itens devolvidos é *baixado* (ficha Kardex: devolução ao fornecedor). Item sem produto ligado na entrada não baixa estoque.
+--
+{dica} O CFOP de cada item pode ser trocado na tabela, se o contador orientar outro. Depois de autorizada, o sistema oferece enviar o DANFE e o XML por *e-mail* ao fornecedor.
+Em *Devoluções emitidas* você vê todas e reabre o DANFE.
+
+== @CANCELAR PEDIDO | Cancelar Pedido
+Aqui você *cancela um pedido* já finalizado: os itens *voltam ao estoque*.
+--
+{atencao} Só pode cancelar pedido *sem nota fiscal*. Se o pedido já tem NFC-e ou NF-e, primeiro cancele a nota (*Cancelar NF-e / NFC-e*).
+O cancelamento pede a senha de *2 administradores*.
+
+== @DEVOLUÇÃO / TROCA | Devolução / Troca
+Quando o cliente *devolve* ou *troca* um produto:
+- O produto *volta ao estoque*.
+- O cliente fica com um *crédito* para usar numa próxima compra.
+--
+{dica} O pedido feito com o crédito da troca é um *pedido de troca*: ele não emite cupom nem nota, porque o imposto já foi pago na venda original.
+
+== @CADASTRO DE CLIENTES, @CLIENTES | Cadastro de Clientes
+Aqui você *inclui* e *altera* clientes: nome, CPF/CNPJ, IE, telefone, e-mail e endereço.
+--
+{dica} Digite o *CNPJ*: se o cliente ainda não existir, o sistema consulta a *Receita Federal* e preenche a ficha.
+Para emitir *NF-e*, o cadastro precisa estar completo: CPF/CNPJ, endereço com CEP e, para empresas, a IE.
+
+== @PRODUTOS | Cadastro de Produtos
+No *Cadastro de Produtos* ficam código, EAN, descrição, unidade, *preço de venda*, *preço mínimo*, custo, *NCM* e estoque.
+--
+{atencao} Todo produto vendido com cupom ou nota precisa de *NCM* (8 números). Sem ele a SEFAZ não autoriza.
+{dica} Preço abaixo do *preço de venda* pede a senha de 1 administrador na hora de finalizar a venda; abaixo do *custo*, de 2.
+
+== @PRODUTOS CONTROLADOS, @CONSULTA CONTROLADOS | Produtos Controlados
+*Produtos Controlados* são os equipamentos que a loja *empresta em comodato*, como as *chopeiras*.
+- *Enviar*: registra a saída do equipamento para o cliente.
+- *Devolver*: registra a volta para a loja.
+--
+{dica} A *Consulta Controlados* mostra quantos estão disponíveis e quantos estão com cada cliente, há quantos dias.
+Na venda com comodato, o sistema oferece a *Ordem de Entrega* (Pedido A4) com a data de retorno.
+
+== @USUÁRIOS | Usuários
+Aqui ficam as pessoas que usam o sistema: *nome*, *perfil* (administrador ou operador) e *senha*.
+--
+{atencao} Só *administradores* abrem este cadastro. As senhas de administrador são pedidas nas operações delicadas, como cancelar pedido ou vender abaixo do preço.
+
+== @EMPRESAS, @CADASTRO DE EMPRESAS, EMPRESA_CERTIFICADO | Empresas e certificado digital
+Dados da *empresa* e das *filiais*: razão social, CNPJ, IE, regime (CRT), endereço e coordenadas do mapa.
+Esses dados aparecem nos pedidos, orçamentos e notas. Agora é *um lugar só*: o que você cadastra aqui vai sozinho para o emitente das notas.
+--
+{dica} O jeito mais rápido é pelo *certificado A1*:
+- Clique em *Escolher...* no bloco *Certificado digital A1* e escolha o arquivo *.pfx* da empresa.
+- Digite a *senha* do certificado.
+- Eu leio o CNPJ do certificado e consulto a *Receita*, a *SEFAZ* (Inscrição Estadual, o mesmo dado do Sintegra), o *CEP*, o *código IBGE* e as *coordenadas* do mapa.
+- A ficha fica preenchida. Confira e clique em *Salvar*.
+--
+O certificado é *copiado* para a pasta de certificados (*C:\certificados\CNPJ.pfx*), junto do *emitente.properties*. Assim fica tudo no mesmo lugar.
+Cada *filial* usa o certificado do *seu* CNPJ.
+--
+{atencao} Ao *Salvar*, os dados da empresa e o certificado vão para o *emitente.properties* deste computador: CNPJ, razão social, IE, IM, CRT, endereço, município, código IBGE, UF, CEP, telefone, certificado e senha.
+Se este computador emite por *outra* empresa ou filial, eu pergunto antes de trocar.
+--
+O certificado é *opcional*. Sem ele, use *Consultar Receita*, *Buscar CEP* e *Buscar no mapa* para preencher a ficha.
+
+== @CONFIGURAÇÃO FISCAL | Configuração Fiscal do Emitente
+Aqui ficam só as configurações da *emissão*: SEFAZ (ambiente, CSC, responsável técnico), *Parâmetros* (série, CFOP, CST, pastas, impressão) e o *Responsável fiscal*.
+--
+{dica} Os dados da empresa e o certificado *não* se digitam mais aqui. Eles vêm de *Cadastros > Empresas / Filiais*: altere lá e clique em *Salvar*.
+No topo desta tela eu mostro qual é o emitente deste computador e o certificado em uso.
+
+== @SEQUÊNCIA DE NOTAS | Sequência de Notas
+Aqui fica a *numeração* da NF-e e da NFC-e: qual é o próximo número de cada série.
+--
+{atencao} Mexa aqui só com orientação: número errado faz a SEFAZ rejeitar a nota. Por isso a alteração pede a senha de *2 administradores*.
+
+== @EST - ESTOQUE, @ESTOQUE | Estoque de Materiais
+No *Estoque* você vê a ficha *Kardex* de cada produto: todas as entradas e saídas, com data, documento e quem fez.
+- *Ajustes* de entrada e de saída (avaria, perda, uso interno...)
+- *Inventário* para acertar o estoque com a contagem
+--
+{dica} O Kardex não pode ser apagado nem alterado: é o histórico oficial do estoque.
+
+== ENTRADA, @ENTRADA | Entrada de NF-e
+A *Entrada de NF-e* dá entrada nas notas dos *fornecedores*.
+- Abra o *XML* (ou o PDF do DANFE) da nota.
+- Ligue cada item da nota a um produto do seu cadastro. O sistema lembra a ligação para as próximas notas.
+- Confirme: o estoque aumenta e o custo é atualizado.
+
+== @NOTAS DA SEFAZ | Notas da SEFAZ
+Aqui o sistema consulta, com o *certificado digital* da loja, as NF-e que os *fornecedores emitiram para você*.
+Dá para baixar o XML e já fazer a *entrada* no estoque.
+O certificado e a senha vêm do cadastro da loja (*Cadastros > Empresas*): não precisa digitar. No botão *Lojas* escolha a *matriz* ou uma *filial*; a nota da filial entra no mesmo estoque.
+
+== @BACKUP | Backup
+O *Backup* faz uma *cópia de segurança* do banco de dados MySQL.
+--
+{atencao} Faça backup com frequência e guarde uma cópia *fora deste computador* (pen drive, nuvem). Se o computador estragar, é ela que salva os dados.
+
+== @IMPORTAR, @PRODUTOS MSSQL | Importar Dados
+Traz dados de fora para o sistema:
+- *Produtos* por planilha Excel
+- *Clientes* de outro sistema (banco MSSQL)
+--
+{dica} Confira alguns registros depois de importar, antes de começar a vender.
+
+== @INTEGRAÇÃO FILIAIS | Integração Filiais
+A *Integração* junta as lojas na nuvem: *produtos*, *estoque*, *vendas*, *transferências* e os *usuários* do sistema.
+Configurar é coisa de *administrador*: o sistema pede a senha de um admin.
+--
+{dica} *Na MATRIZ (uma vez só)* — aba *5. Sincronização*:
+- Clique em *Sou a MATRIZ*, digite o *código de ativação* que a Aplica Digital mandou e crie a senha do *admin* do aplicativo.
+- Clique em *ENVIAR TUDO*. Vai o cadastro, o estoque, as vendas e os *usuários*.
+--
+{dica} *Gerar a chave da filial* — aba *6. Gerar chaves das filiais* (só na matriz):
+- Escolha o *número da filial* (2, 3...) e o nome.
+- *CNPJ da filial*: se tiver, preencha. Se for um *depósito sem CNPJ*, deixe em branco.
+- Clique em *GERAR CHAVE*. Ela sai assim: *ABCD-EFGH-JKLM-NPQR/2* (o número depois da barra é a filial).
+- Anote ou copie: ela só aparece uma vez. Perdeu? Gere outra (a antiga para de funcionar).
+--
+{dica} *Na FILIAL* — aba *5. Sincronização*:
+- Clique em *Sou uma FILIAL*.
+- *CNPJ*: o da *matriz* (sempre funciona) ou o da *filial*, se a matriz cadastrou.
+- *Chave*: a que a matriz gerou, com a barra e o número no final.
+- Pronto: a filial recebe os *usuários da matriz* e já dá para entrar no sistema com eles. Depois clique em *ENVIAR TUDO* e *RECEBER ATUALIZAÇÕES*.
+--
+{atencao} A *matriz manda*: usuário criado ou alterado na matriz chega na filial no *ENVIAR TUDO* ou no *RECEBER ATUALIZAÇÕES* da filial. Usuário criado só na filial continua lá.
+O estoque de cada loja nunca é trocado pela outra.
+--
+*Aplicativo de consulta* (celular / computador): *https://164.152.253.184:8091/app/* — CNPJ da *matriz*, usuário *admin* e a senha criada no "Sou a MATRIZ". O navegador avisa "conexão não particular": clique em Avançado › Continuar.
+Esqueceu a senha do admin? Peça um *código novo* à Aplica Digital e faça *Ativar de novo* na matriz com uma senha nova.
+
+== @RELATÓRIO FISCAL, @MOVIMENTO POR NOTAS, @FECHAMENTO POR TIPO | Relatórios
+Os *relatórios* mostram o movimento da loja: vendas por período, por forma de pagamento, notas emitidas e estoque.
+{dica} A maioria pode ser exportada em *PDF* e enviada por e-mail para o contador.
+
+== @CARTA DE CORREÇÃO | Carta de Correção
+A *Carta de Correção (CC-e)* corrige dados de uma NF-e já autorizada, como endereço ou observações.
+{atencao} Ela *não* pode mudar valores, quantidades, impostos nem o destinatário. Para isso, cancele a nota e emita outra.
+
+== @CANCELAR NF-E | Cancelar NF-e / NFC-e
+Aqui você *cancela uma nota* (NF-e ou NFC-e) na SEFAZ.
+{atencao} A SEFAZ só aceita o cancelamento dentro do *prazo* (para NFC-e é curto). Informe o motivo com pelo menos 15 letras.
+
+== @CENTRAL DOS AGENTES, @AGENTE | Agentes
+Os *agentes* são serviços que trabalham sozinhos, em segundo plano:
+- *App de Vendas*: recebe as vendas feitas pelo celular
+- *Sequência*: confere se ficou número de nota pulado ou pendente
+- *Integração*: envia vendas e produtos para o servidor externo
+- *Envio ao Responsável fiscal*: manda os arquivos fiscais do mês para o contador
+Aqui você liga, desliga e vê o que cada um está fazendo.
+
+== ENVIO_CONTADOR, @AGENTE: ENVIO | Envio ao Responsável fiscal (contador)
+Este agente manda para o *contador* os arquivos fiscais do mês que fechou, por e-mail:
+- o *ZIP dos XMLs* (NF-e, NFC-e, cancelamentos, cartas de correção e inutilizações), com as notas de *todos os caixas*
+- o *relatório analítico das NF-e* (modelo 55) em PDF, nota a nota: emitidas e canceladas
+- o *relatório analítico das NFC-e* (modelo 65) em PDF, nota a nota: emitidas e canceladas
+--
+{dica} Para ligar:
+- *Cadastros > Configuração Fiscal do Emitente*, aba *Responsável fiscal*: nome, e-mail (vazio = e-mail do contador da Configuração de E-mail), cópia e telefone. Em *Enviar sozinho*, escolha *SIM*.
+- O e-mail do sistema precisa estar configurado em *Cadastros > Configuração de E-mail*.
+- Ou ligue pelo botão *Ligar* da *Central dos Agentes*.
+O automático começa pelo mês em que foi ligado. Meses anteriores: botão *Enviar agora*.
+--
+Como funciona:
+- No *1º dia útil* do mês (segunda a sexta; feriados não contam), quando o *primeiro usuário entra* no sistema, o agente confere se a *pasta FISCAL* (unidade mapeada ou caminho de rede) está acessível.
+- O primeiro computador que começar o envio *trava o mês no banco*. Os outros veem o mês enviado e *não enviam de novo*.
+- Uma janelinha no canto mostra o andamento, a *quantidade de arquivos* e a *hora* do envio, e fecha sozinha.
+- Uma cópia do ZIP e dos relatórios fica na pasta FISCAL, em CNPJ/ano/mês/ENVIO_CONTADOR.
+--
+{atencao} Se a pasta FISCAL não estiver acessível, ou o e-mail não estiver configurado, *nada é enviado*. O agente avisa e tenta de novo de hora em hora e no próximo login.
+Se o ZIP passar de 18 MB, ele vai em *dois e-mails*: um com as NF-e e os eventos, outro com as NFC-e.
+--
+Na *Central dos Agentes*:
+- *Enviar agora*: escolhe qualquer mês e envia na hora.
+- *Enviar novamente*: reenvia um mês que já foi enviado.
+- *Histórico*: mostra todos os envios, com o mês, a data e hora, quem enviou, de qual computador, para quem, quantos arquivos e a situação.
+
+== @AGENTE APP DE VENDAS, @AGENTE DO APP | Agente do App de Vendas (celular)
+Este agente deixa o vendedor *emitir a NF-e pelo celular*, numa página web, sem instalar nada.
+O celular escolhe o cliente, os produtos, a *natureza da operação* e o *pagamento à vista*. A nota sai aqui, na sequência normal de numeração, e volta para o celular com o *DANFE em PDF*.
+--
+{dica} Há dois jeitos de o celular chegar até a loja:
+- *Wi-Fi da loja*: botão *Iniciar Wi-Fi*. O celular precisa estar na mesma rede deste computador (endereço http://IP:porta).
+- *Nuvem (fora da loja)*: botão *Ligar nuvem*. O celular usa qualquer internet (endereço https://.../celular/código/). Não precisa abrir porta no roteador: este computador busca os pedidos na nuvem Aplica Digital.
+Escolha o endereço na lista e leia o *QR Code* com a câmera do celular.
+--
+{atencao} Para a *nuvem* funcionar, a loja precisa estar conectada na integração (módulo *Integração entre Filiais*, aba 5) e o NewSystem precisa ficar *aberto e com internet*. Se fechar o sistema, o celular mostra "loja desconectada".
+Na primeira vez o navegador pode avisar que a conexão não é particular (certificado próprio): toque em *Avançado > Continuar*.
+--
+No celular:
+- Entre com o *usuário e a senha do sistema*. O perfil do cadastro de usuários decide o que cada um faz:
+- *Operador*: faz pedido com o *valor de tabela*, cadastra clientes e vê só os clientes e os pedidos dele. Não altera cliente nem emite nota: o pedido fica aguardando o administrador faturar.
+- *Administrador*: vê os pedidos de *todos os vendedores*, cadastra e altera clientes, pode mudar o valor, *fatura (emite a NF-e)*, imprime, envia e cancela.
+- *Clientes*: digite o CNPJ e o sistema consulta Receita, IBGE e SEFAZ e cadastra; o celular recebe "Cliente cadastrado com sucesso". CPF: preencha a ficha.
+- *Nova venda*: cliente, produtos (o valor vem do cadastro; toque no valor do item para mudar só nesta venda, ele fica em vermelho), natureza (cliente de outro estado vira CFOP 6xxx sozinho) e pagamento à vista (dinheiro, PIX, débito ou crédito).
+- Na venda: *Emitir NF-e*. Marque *Enviar por e-mail* e digite o e-mail (vazio = e-mail da ficha do cliente). Depois: *Abrir DANFE (PDF)*.
+- *Imprimir na loja*: escolha as *vias* (1 a 5) e toque no botão. O DANFE sai na *impressora padrão do Windows* deste computador, sem ninguém mexer. Se a impressora estiver desligada, fora de linha, sem papel ou com erro, o celular mostra a mensagem.
+--
+{dica} *Configuração* (embaixo): natureza que já vem escolhida, ligar o Wi-Fi e/ou a nuvem junto com o sistema e e-mail marcado por padrão.
+*Trocar código da nuvem* gera outro endereço: o antigo para de funcionar (use se o link vazou).
+A venda do celular aparece no Monitor de Pré-Vendas como *APP-número*: não finalize no caixa.
+{atencao} Faça a primeira nota em *homologação* (AMBIENTE=2 no emitente).
+
+== PADRAO | Ajuda
+Ainda não tenho uma explicação pronta para esta tela.
+Passe o mouse sobre os botões e campos: a maioria mostra uma dica do que faz.
+--
+{dica} Quer ver o que cada módulo faz? Use *Ajuda > Dema: conheça os módulos*.
+O administrador também pode escrever a explicação desta tela no arquivo *ajuda.txt*, na pasta do NewSystem.

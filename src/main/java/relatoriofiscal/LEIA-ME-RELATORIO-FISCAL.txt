@@ -1,0 +1,29 @@
+RELATORIO FISCAL - NF-e (modelo 55) e NFC-e (modelo 65)
+=======================================================
+Menu: Relatorios (IS) > Relatorio Fiscal NF-e / NFC-e (emitidas, canceladas, inutilizadas) - PDF
+Execucao isolada: java -cp NewSystemV1.jar relatoriofiscal.TelaRelatorioFiscal
+
+FILTROS: periodo (data de emissao), documento (55, 65 ou ambos), serie (vazio = todas),
+  listar ou nao as notas nao autorizadas e os numeros sem nota.
+
+O PDF (A4 paisagem, abre sozinho; salvo em PASTA_NFCE\relatorios) tem, por modelo/serie:
+  - nota a nota: numero, data, situacao, destinatario, chave, protocolo, observacao, valor;
+  - faixas INUTILIZADAS (com protocolo) e numeros SEM NOTA (buracos na sequencia);
+  - resumo da serie (quantidade e valor por situacao);
+  e no final o TOTAL GERAL (NF-e x NFC-e x total) e o TOTAL FATURADO (so autorizadas).
+
+SITUACOES
+  Emitidas (autorizadas) ......... AUTORIZADA (unicas que entram no valor faturado)
+  Canceladas ...................... CANCELADA (valor so para conferencia)
+  Inutilizadas / inativadas ....... INUTILIZADA, INATIVA, INATIVADA + faixas da numeracao_inutilizada
+  Denegadas ....................... DENEGADA
+  Descartadas ..................... DESCARTADA (SEFAZ disse que o numero ja existia - duplicidade)
+  Nao autorizadas ................. REJEITADA, PENDENTE, SEM_RESPOSTA, VERIFICAR
+  Numeros sem nota ................ nao existem na nfce_notas nem foram inutilizados
+
+INUTILIZACOES (tabela numeracao_inutilizada - criada sozinha)
+  - Ferramentas SEFAZ > Inutilizar numeros: quando a SEFAZ homologa, a faixa e gravada sozinha.
+  - Inutilizacao feita FORA do sistema (portal, outro emissor) ou numeros inativados:
+    botao "Registrar inutilizacao feita fora do sistema..." na tela do relatorio (senha de admin).
+  - Os numeros da faixa ficam com STATUS 'INUTILIZADA' na nfce_notas: a emissao nunca usa
+    esses numeros. Notas AUTORIZADAS / CANCELADAS / DENEGADAS nunca sao alteradas.

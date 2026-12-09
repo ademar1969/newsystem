@@ -1,0 +1,25 @@
+LOGO DA EMPRESA - ESCOLHIDO PELO USUARIO
+========================================
+
+COMO ESCOLHER O LOGO (cada cliente o seu)
+  Cadastros > Configuracao Fiscal do Emitente > aba "Parametros" >
+  "Logo da empresa (DANFE, CC-e e telas)" > botao "Escolher..." > selecione o arquivo
+  PNG ou JPG em QUALQUER pasta > Salvar.
+  - A miniatura ao lado mostra o logo escolhido ("nao encontrado" em vermelho se o arquivo sumiu).
+  - "Remover" deixa o DANFE e as telas sem logo (o arquivo nao e apagado).
+  - O caminho fica gravado em LOGO_DANFE= no emitente.properties deste cliente.
+  - DANFE e Carta de Correcao: valem na hora. Telas (login/menu/icone): na proxima abertura do sistema.
+  - Se nunca configurar, o sistema procura C:\certificados\logo.png.
+  Dica: use o arquivo em uma pasta que nao sera apagada (ex.: C:\certificados) e,
+  em rede, em todos os computadores no mesmo caminho.
+
+ONDE O LOGO APARECE
+  DANFE da NF-e, Carta de Correcao (DACCe), tela de login, topo do menu principal
+  e icone das janelas / barra de tarefas.
+
+ARQUIVOS (copie todos; substituem as versoes anteriores)
+  novo:      src/main/java/visao/LogoSistema.java
+  alterados: src/main/java/visao/TelaLogin.java
+             src/main/java/visao/TelaMenuPrincipal.java   (ja inclui o menu da Carta de Correcao)
+             src/main/java/fiscal/TelaConfiguracaoEmitente.java
+             src/main/java/fiscal/ArquivoEmitente.java

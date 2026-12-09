@@ -1,0 +1,37 @@
+FECHAMENTO FISCAL POR TIPO DE PRODUTO (LITROS)
+==============================================
+Menu: Relatorios (IS) > Fechamento Fiscal por Tipo de Produto  -  Tela, PDF e E-mail.
+Mesmo formato da planilha "Fechamento fiscal" (Planilha1):
+
+  SALDO DO MES ANTERIOR        PILSEN | ESCURO | VINHO | IPA | GROW | AGUA | GOLDEN | TOTAL (L) | Valor R$
+  NF-E FABRICA  - cada nota de entrada do periodo (so as que tem chopp)
+  NF-E LOJA     - cada NF-e emitida, em ordem de numero; CANCELADA aparece com zero (em vermelho)
+                  + IMPOSTOS x% sobre o valor das NF-e (percentual na tela, padrao 4,50)
+  SAIDA CUPOM   - NFC-e somadas por dia (ou cupom a cupom)
+  SALDO DO MES  = saldo anterior + fabrica - loja - cupom
+
+PRIMEIRO USO
+ 1) "Tipos dos produtos...": confira o tipo de cada chopp. O sistema ja sugere pela descricao
+    (CHOPP ... PILSEN / ESCURO / VINHO / IPA / GOLDEN, GROWLER, AGUA). Garrafas e copos ficam sem tipo
+    (nao entram). Tipo novo (ex.: WEISS, RED ALE) = digite o nome: vira uma coluna.
+    "Litros / un": chopp vendido em litro = 1; barril de 50 L vendido em UN = 50.
+    Clique em Salvar.
+ 2) "Saldo inicial do mes...": informe UMA VEZ o saldo em litros do 1o dia de um mes
+    (ex.: 01/10/2026 = o "SALDO AGOSTO" da planilha). Os meses seguintes saem calculados.
+    Se precisar corrigir um mes, informe o saldo daquele mes (ele passa a valer dali em diante).
+
+Tabelas novas (criadas sozinhas): mapa_tipo_produto, mapa_tipo_saldo.
+Arquivos: relatoriovendas/MapaTiposRepository.java e TelaMapaTipos.java (novos),
+relatoriovendas/MovimentoFiscalRepository.java (2 metodos liberados para reuso),
+visao/TelaMenuPrincipal.java (item no menu Relatorios).
+O jar tambem leva a correcao da rejeicao 938 (LEIA-ME-ST-RETIDO-5405.txt).
+
+CORRECAO 01/12/2026 (MapaTiposRepository.java)
+  1) NF de AGUA nao aparecia: item de nota de entrada marcado "Ignorar" (nao entra no estoque) era
+     pulado e a nota inteira sumia. Agora entra (o fechamento e fiscal). A agua tambem passa a ser
+     reconhecida sem "20L" na descricao (AGUA MINERAL / GALAO / 500ML = 0,5 L...). Agua raz,
+     sanitaria, lixa d'agua etc. continuam fora.
+  2) Saldo final de um mes = saldo inicial do seguinte: sem saldo informado, cada mes comecava em
+     ZERO. Agora o inicial e sempre o final calculado do mes anterior (partindo de zero no 1o mes com
+     notas, ou do saldo informado). Se um mes tiver saldo informado a mao diferente do final do
+     anterior, o relatorio avisa e mostra a diferenca ("Apagar (voltar a calcular)" resolve).

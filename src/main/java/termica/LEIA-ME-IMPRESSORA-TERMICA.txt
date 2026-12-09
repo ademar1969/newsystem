@@ -1,0 +1,46 @@
+MÓDULO IMPRESSORA TÉRMICA (pacote termica)
+==========================================
+
+Impressão DIRETA na térmica com comandos ESC/POS, sem o desenho da impressora do Windows.
+Marcas: Epson, Elgin (i9), Bematech, Tanca e qualquer compatível ESC/POS.
+Baseado no programa TesteImpressora (mesmas classes, mesmo arquivo de configuração).
+
+CONFIGURAR
+  Menu Cadastros > Impressora Térmica (configurar / testar)
+  - Marca e "Como enviar":
+      Fila do Windows (RAW) - usa a impressora instalada, mas manda os bytes crus (o driver não desenha)
+      USB direto            - sem Windows/driver. No Windows instale UMA VEZ o driver WinUSB para a
+                              impressora com o programa Zadig; depois "Escolher dispositivo USB"
+      Rede                  - IP da impressora, porta 9100
+      Serial / COM          - porta e velocidade (inclui adaptador USB-Serial)
+  - Colunas (48 = 80 mm, 42 = Epson 42 col., 32 = 58 mm, 64 = 80 mm fonte B), code page, charset,
+    QR Code (NATIVO ou IMAGEM para impressora sem QR nativo) e tipo de corte.
+  - Testes: simples, cupom NFC-e com QR, só QR, acentuação (code pages 0 a 20) e abrir gaveta.
+    Os testes usam o que está na tela, mesmo antes de salvar.
+  - "Usar esta impressora no sistema" liga/desliga a térmica no sistema todo.
+  Arquivo: config/impressora.properties (na pasta de onde o sistema é iniciado).
+  O mesmo arquivo do TesteImpressora: pode copiar o que já foi testado lá.
+
+ONDE A TÉRMICA ENTRA NO SISTEMA (nada do que existia foi retirado)
+  - Cupom NFC-e (Recebimento/Checkout, Emissão do pedido finalizado, Reimprimir NFC-e):
+    com a Configuração Fiscal em "Impressão NFC-e = ESCPOS", o cupom sai pela térmica configurada
+    (USB, rede, serial ou fila RAW), com a largura, o QR Code e o corte configurados nela.
+    Ao salvar a térmica pelo menu, o sistema pergunta se deve passar a NFC-e para ESCPOS.
+    Sem a térmica configurada, a NFC-e continua exatamente como antes.
+  - Pedido (Vendas, Pedidos finalizados, Faturamento > Imprimir pedido): botão "Térmica direta".
+  - Orçamento (prévia 80 mm): botão "Térmica direta".
+  - Devolução (comprovante do crédito): botão "Térmica direta".
+  - Integração entre filiais (ficha de transferência): pergunta "Impressora do Windows" ou "Térmica direta".
+  Os documentos A4 (Pedido A4, Orçamento PDF, DANFE da NF-e) continuam na impressora do Windows.
+
+BIBLIOTECAS (já no pom.xml)
+  com.google.zxing:core 3.5.3          QR Code como imagem
+  org.usb4java:usb4java 1.3.0          USB direto
+  com.fazecast:jSerialComm 2.11.0      serial/COM
+  Gere o sistema de novo (mvn package) para incluí-las no .jar.
+
+PARA USAR EM OUTRA TELA
+  termica.ImpressoraTermica.imprimirLinhas(this, linhas, "Título");   // List<String> já em colunas
+  termica.ImpressoraTermica.imprimirTexto(this, texto, "Título");     // texto com \n
+  termica.ImpressoraTermica.enviar(bytesEscPos);                      // comandos prontos
+  termica.ImpressoraTermica.abrirGaveta();

@@ -1,0 +1,24 @@
+DANFE EM A4 INTEIRO, LOGO NO ORCAMENTO E ICONES MENORES
+=======================================================
+
+1) DANFE (NF-e) OCUPA A FOLHA A4 INTEIRA
+   A grade dos produtos continua (linhas das colunas) ate o rodape e o quadro
+   "DADOS ADICIONAIS" fica sempre no fim da pagina - na nota de 1 pagina e na ultima
+   pagina das notas maiores. O logo continua no quadro do emitente.
+
+2) LOGO NO ORCAMENTO A4
+   O logo aparece no cabecalho, a esquerda do nome da empresa (mesmo arquivo do DANFE,
+   escolhido em Configuracao Fiscal > Parametros > Logo da empresa). Sem logo, sai como antes.
+   (O gerador de PDF proprio - PdfSimples - passou a aceitar imagens; o Pedido A4,
+   que usa o mesmo gerador, continua igual.)
+
+3) PRODUTOS CONTROLADOS (Monitor): cartoes e icones 30% menores
+   Tamanho 144 x 105 (antes 205 x 150) - cabem mais chopeiras na tela.
+   Para ajustar: constante ESCALA em PainelProdutosControlados.java (0.70 = 30% menor).
+
+ARQUIVOS (copie todos)
+  src/main/java/fiscal/DanfeNfePdf.java
+  src/main/java/orcamento/OrcamentoPdf.java
+  src/main/java/visao/PdfSimples.java
+  src/main/java/visao/PainelProdutosControlados.java
+  src/main/java/visao/LogoSistema.java   (mesmo do pacote do logo - necessario para o Orcamento)

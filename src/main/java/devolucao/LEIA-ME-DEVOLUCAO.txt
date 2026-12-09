@@ -1,0 +1,33 @@
+MÓDULO DEVOLUÇÃO / TROCA DE PRODUTOS
+====================================
+Menu: Vendas > Devolução / Troca de Produtos   (ou o cartão "DEV" na tela inicial)
+
+1) FICHA DE DEVOLUÇÃO
+   - Digite o Nº do PEDIDO que fez a venda e tecle ENTER.
+   - Para cada produto: QTD DEVOLVER (até o disponível = vendido - já devolvido) e o DESTINO:
+       * Volta ao estoque -> entrada no estoque; Kardex "Devolução de cliente (troca)",
+                             documento "DEVOLUÇÃO n - PEDIDO x".
+       * Perda / quebra   -> entra pela devolução e sai na hora como "Saída - quebra / avaria"
+                             (não fica disponível para venda). Exige 2 administradores diferentes.
+   - CLIENTE OBRIGATÓRIO: se o pedido foi para consumidor/balcão, pesquise ou cadastre
+     (cadastro rápido: nome + CPF/CNPJ + telefone).
+   - Motivo obrigatório. Sem perda: senha de 1 administrador (ou administrador logado).
+   - Gera o CRÉDITO DE TROCA do cliente e o comprovante (vale-troca) para imprimir.
+
+2) USO DO CRÉDITO NO PDV (F12)
+   - Ao finalizar um pedido de cliente com crédito, abre a tela "Cliente com CRÉDITO DE TROCA":
+       crédito disponível, desconto, VALOR A PAGAR e forma da diferença (dinheiro, PIX, cartão, crediário).
+   - F1 = usar o crédito: o pedido é gravado com forma "TROCA" (ou "TROCA+PIX" etc.),
+     NÃO emite cupom NFC-e nem NF-e (imposto já pago na venda original) e imprime o pedido com
+     "*** PRODUTO EM TROCA *** SEM EFEITO FISCAL".
+   - "Venda normal" = não usa o crédito agora (continua guardado).
+
+3) TRAVAS
+   - Pedido de troca não emite NFC-e/NF-e (tela de documento, Pedidos Finalizados, Integração e Faturamento).
+   - Pedido cancelado não aceita devolução; pedido com devolução não pode ser cancelado.
+   - Cancelar um pedido de troca devolve o crédito ao cliente (lançamento ESTORNO).
+   - O crédito é baixado na mesma transação da venda (dois caixas não usam o mesmo crédito).
+
+4) TABELAS (criadas sozinhas ao abrir o sistema)
+   devolucao, devolucao_item, credito_troca (CREDITO + / USO - / ESTORNO +).
+   Aba "Devoluções e Créditos dos Clientes": histórico e extrato do crédito por cliente.

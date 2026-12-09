@@ -1,0 +1,86 @@
+MÓDULO FATURAMENTO — NF-e dos pedidos do crediário
+====================================================
+
+ONDE FICA
+  Menu  Vendas (SD) > Módulo Faturamento   (atalho Ctrl+F)
+  Tela inicial: cartão "Módulo Faturamento" (seção Vendas e Atendimento)
+
+O QUE FOI ALTERADO NO SISTEMA EXISTENTE
+  Somente visao/TelaMenuPrincipal.java: 1 item de menu, 1 cartão, 1 linha na ajuda de atalhos
+  e o método abrirModuloFaturamento(). Nenhuma outra tela foi modificada.
+  Todo o módulo está no pacote novo "faturamento".
+
+BANCO DE DADOS
+  Na primeira abertura o módulo cria (CREATE TABLE IF NOT EXISTS) apenas duas tabelas novas:
+    fat_nota          -> cada NF-e emitida pelo módulo (e marcações manuais)
+    fat_nota_pedido   -> quais pedidos (vendas) foram faturados em cada nota
+    fat_obs_cliente   -> (1.9.11) última observação da NF-e de cada cliente; volta preenchida no próximo
+                         faturamento (gravada ao clicar em EMITIR; texto vazio apaga)
+  Nenhuma tabela existente é alterada.
+  Observação por item (1.9.11): coluna "Observação (opcional)" na grade de itens; vai em infAdProd do item
+  junto com "PEDIDO nº". Fica só na memória da tela até emitir (não é gravada em itens_venda). O módulo só LÊ: vendas, itens_venda, cadastro, produtos,
+  crediario_movimento, pedidos_finalizados, nfce_notas, notas_fiscais.
+  Escritas em tabelas existentes (somente estas):
+    - cadastro / produtos: quando o usuário corrige um cadastro pela tela de erros;
+    - controle_numeracao / nfce_notas (modelo 55): a numeração da NF-e é a MESMA da NF-e do caixa,
+      para nunca repetir número;
+    - notas_fiscais: registro da nota autorizada (aparece no relatório VF05).
+
+FLUXO
+  1. Pesquisa (parte de cima): escolha o cliente (código, nome ou CPF/CNPJ), período e o que mostrar:
+       Em aberto (sem nota/cupom) | Já emitidos | A receber | Pagos (quitados) | Somente crediário
+     "Pago" é calculado pelo crediario_movimento: os pagamentos abatem os pedidos do mais antigo
+     para o mais novo.
+  1b. LEITOR DE CÓDIGO DE BARRAS: o campo "Nº pedido / cód. barras" já fica com o cursor ao abrir o
+     módulo. Leia o código do pedido (ou digite o número + Enter) e o pedido vai DIRETO para a grade
+     "Pedidos selecionados para faturar", sem depender do período/filtros. O primeiro pedido lido define
+     o cliente; pedido de outro cliente, já faturado ou inexistente dá bipe e aviso. Pedido fora do
+     crediário pede confirmação. Depois de emitir, o cursor volta para o campo para o próximo pedido.
+  2. Lado esquerdo: pedidos em aberto. Marque (✓) e clique "Adicionar marcados >>" ou dê duplo clique.
+  3. Lado direito: pedidos selecionados. Clique no pedido para ver os itens (itens com problema em vermelho;
+     duplo clique no item abre o cadastro do produto).
+  4. Verificar Erros (F6): CPF/CNPJ (dígito), Inscrição Estadual (CNPJ), endereço/CEP/UF, produto
+     cadastrado, NCM, valores zerados, numeração da NF-e e configuração fiscal.
+     Duplo clique no erro abre o cadastro do cliente ou do produto para corrigir na hora
+     (ou o botão para abrir a tela completa de Clientes / Produtos).
+  5. Pré-visualizar Nota (F7): espelho da nota "SEM VALOR FISCAL" e, opcionalmente, o DANFE de
+     pré-visualização gerado pela BrasilNFe (não vai para a SEFAZ e não usa número).
+  6. Dados da Nota / Emitir NF-e (F8): CFOP (5xxx/6xxx conforme a UF), natureza, consumidor final,
+     condição de pagamento com parcelas (vai na fatura/duplicatas), transportadora, veículo, volumes,
+     mensagem/observação. Botão EMITIR NF-e.
+
+PEDIDO "JÁ TEM NOTA OU CUPOM" QUANDO:
+  - foi faturado por este módulo (ou marcado manualmente como faturado);
+  - teve NFC-e/NF-e emitida no caixa (pedidos_finalizados do mesmo cliente, mesmo total, até 15 min
+    da venda);
+  - existe em notas_fiscais com venda_id = nº do pedido e o mesmo valor (emissor externo).
+  Pedido faturado em outro sistema: "Outras opções > Marcar como já faturado".
+
+SEGURANÇA DA EMISSÃO (mesmas regras da NF-e do caixa)
+  - Rejeição: corrija e emita de novo; é usado o MESMO número.
+  - Sem resposta: emita de novo com os mesmos pedidos (mesmo número; a SEFAZ impede nota em dobro).
+    Os pedidos ficam bloqueados até a conferência. Se no painel da BrasilNFe a nota NÃO existir, use
+    "Notas emitidas > Conferido: NÃO autorizada" para liberar os pedidos.
+  - Antes de reservar o número, o módulo confere de novo se outro terminal já faturou os pedidos.
+
+ARQUIVOS
+  Os JSON enviados, retornos, DANFE (PDF) e XML ficam na mesma pasta da NF-e do caixa:
+  PASTA_NFCE/CNPJ (emitente.properties), com prefixo FAT_ nos logs. Prévias em .../previas.
+  Configuração fiscal: C:/certificados/emitente.properties (a mesma já usada).
+
+A CONFERIR NA PRIMEIRA EMISSÃO (homologação recomendada)
+  Os campos de Transporte (NmTransportador, Cnpj, Volumes...) e Cobranca (Fatura/Parcelas) seguem o
+  SDK oficial da BrasilNFe. Faça uma emissão em homologação (AMBIENTE=2) com transportadora e
+  parcelas e confira o DANFE antes de usar em produção.
+
+BUSCAR NCM NA WEB (Verificação de erros > Corrigir cadastro do produto)
+  Ao lado do campo NCM há o botão "Buscar NCM na web...". Ele abre uma pesquisa já preenchida com a
+  descrição do produto; o usuário escolhe um NCM da lista (duplo clique, Enter ou "Usar este NCM"),
+  o campo é preenchido e a gravação acontece ao clicar em "Salvar".
+  Fonte: tabela oficial de NCM da Receita/Siscomex (Portal Único), só NCMs de 8 dígitos vigentes:
+    https://portalunico.siscomex.gov.br/classif/api/publico/nomenclatura/download/json
+  Na primeira busca a tabela é baixada (alguns MB) e fica em cache em <home do usuário>/.newsystem/
+  ncm_siscomex.json, renovada a cada 7 dias. Sem internet, usa o cache antigo. Se a tabela oficial
+  não puder ser baixada e não houver cache, pesquisa na BrasilAPI (brasilapi.com.br/api/ncm/v1).
+  Código: BuscaNcmService.java (download/cache/pesquisa) e DialogoBuscaNcm.java (tela).
+  O usuário continua responsável pela classificação fiscal: em caso de dúvida, confirme com o contador.

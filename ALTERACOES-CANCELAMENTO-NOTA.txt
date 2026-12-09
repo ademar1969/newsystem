@@ -1,0 +1,41 @@
+NewSystem - Modulo de Cancelamento de NF-e / NFC-e
+==================================================
+
+MENU: Vendas (SD) > "Cancelamento de NF-e / NFC-e na SEFAZ (senha de administrador)"
+
+COMO USAR
+---------
+1. A tela abre com as notas AUTORIZADAS dos ultimos 2 dias (NFC-e do caixa e NF-e do
+   caixa e do Faturamento). Filtre por data, tipo, numero da nota, CPF/CNPJ, cliente ou chave.
+   A coluna "Ha" mostra o tempo desde a autorizacao (vermelho = passou do prazo usual).
+2. Clique na nota, escreva a justificativa (15 a 255 letras) e clique em
+   "Cancelar nota na SEFAZ". O sistema pede a senha de um administrador.
+3. Cancelada, o sistema pergunta se quer abrir o Cancelamento do PEDIDO dessa nota
+   (que devolve o estoque e estorna o cliente, com as 2 senhas de administrador de sempre).
+4. Aba "Notas canceladas (historico)": quem autorizou, quando, protocolo e justificativa.
+
+PRAZOS (a SEFAZ e quem decide; fora do prazo ela recusa com a rejeicao 501)
+  NFC-e: 30 minutos apos a autorizacao   |   NF-e: 24 horas
+  Fora do prazo: fale com o contador (NF-e de devolucao/entrada).
+
+O QUE O SISTEMA FAZ AO CANCELAR
+  1. consulta a nota na SEFAZ pela chave (se ja estiver cancelada la, so acerta o banco);
+  2. envia o evento de cancelamento (110111) assinado com o certificado A1;
+  3. grava o XML do cancelamento em PASTA_NFCE\CNPJ\xml\CHAVE-cancelamento.xml
+     (guardar 5 anos, junto com o XML da nota);
+  4. marca CANCELADA em nfce_notas, notas_fiscais e fat_nota (Faturamento);
+  5. grava a auditoria na tabela nova nota_cancelamento (criada sozinha).
+  Pode clicar de novo sem medo: se a internet cair no meio, a proxima tentativa ve que a
+  nota ja esta cancelada na SEFAZ e so acerta o banco (nunca cancela duas vezes).
+
+CANCELAMENTO DE PEDIDO (ajuste)
+  Antes, o pedido continuava bloqueado mesmo com a nota ja cancelada quando ela tinha sido
+  emitida pelo caixa ou pelos Pedidos Finalizados. Agora nota CANCELADA nao bloqueia mais.
+
+FERRAMENTAS SEFAZ > aba "Cancelar nota" (por chave) passou a usar o mesmo servico:
+  tambem grava o XML, marca CANCELADA em todas as tabelas e registra a auditoria.
+
+ARQUIVOS
+  novos:     fiscal/CancelamentoNotaService.java, cancelamento/ModuloCancelamentoNota.java
+  alterados: cancelamento/CancelamentoRepository.java, cancelamento/ModuloCancelamentoPedido.java,
+             fiscal/TelaFerramentasSefaz.java, visao/TelaMenuPrincipal.java

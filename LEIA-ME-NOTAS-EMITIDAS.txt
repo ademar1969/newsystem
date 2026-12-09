@@ -1,0 +1,20 @@
+CORRECAO - Notas emitidas pelo Faturamento (notas do caixa sumindo)
+
+O que mudou
+- A tela "Notas emitidas" escondia uma nota do caixa sempre que existia um registro do Faturamento
+  (tabela fat_nota) com o mesmo ID interno, mesmo sendo de outra nota (por exemplo, registros
+  antigos que ficaram depois da limpeza da nfce_notas). Agora so esconde se for a MESMA nota
+  (mesmo ID, modelo e numero).
+- A mesma ligacao foi corrigida no Relatorio Fiscal, no Movimento Fiscal e no Fechamento por Tipo
+  (ali podia sair o nome do cliente ou os itens de outra nota).
+- Novo campo "Localizar no / chave / cliente" no alto da tela: digite 856 e Enter.
+- Mensagens com acento quebrado ("RejeiÃ§Ã£o") aparecem corretas ("Rejeição").
+
+Instalar
+- Feche o sistema, faca copia do NewSystemV1.jar atual e substitua pelo deste pacote.
+- Fontes alterados em codigo-fonte\ (copiar por cima em src\main\java\ se for gerar pelo IntelliJ).
+
+Este zip (para a pasta do projeto)
+- Extraia na pasta br.com.newsystemSefaz (a que tem o pom.xml), aceitando substituir os arquivos.
+  Os fontes caem direto em src\main\java\faturamento, relatoriofiscal e relatoriovendas.
+- Depois gere o JAR como de costume (Maven package / IntelliJ).

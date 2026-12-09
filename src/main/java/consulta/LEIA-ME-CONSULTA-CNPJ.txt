@@ -1,0 +1,47 @@
+MÓDULO CONSULTA CNPJ (pacote consulta)
+=====================================
+
+Busca os dados cadastrais de um CNPJ na base pública da Receita Federal e preenche a ficha.
+É independente das telas: qualquer cadastro pode usar.
+
+ONDE APARECE
+  1. Ficha / Cadastro de Cliente (tela de vendas, SistemaVendasSAP):
+     - botão "Consultar Receita" ao lado do CNPJ/CPF;
+     - na tela de vendas aberta pelo menu (SistemaVendasSAPExtendido), ao digitar um CNPJ e dar Enter,
+       se ele ainda não estiver no cadastro, o sistema pergunta se quer consultar na Receita.
+     A ficha é preenchida e o usuário confere e clica em Incluir (novo) ou Alterar. Nada é gravado sozinho.
+     Vale para os tipos Cliente, Fornecedor, Vendedor e Transportadora da mesma ficha.
+  2. Cadastrar fornecedor (entrada de nota, DialogoFornecedor):
+     - botão "Consultar Receita" ao lado do CNPJ. Preenche também o código IBGE do município e,
+       se ainda não houver, o regime tributário (CRT) do fornecedor.
+
+CAMPOS PREENCHIDOS
+  Razão social, nome fantasia, endereço, número, complemento, bairro, cidade, UF, CEP, código IBGE,
+  telefone, e-mail, Inscrição Estadual (quando a fonte informa) e regime (Simples / MEI / Normal).
+  Campos que a Receita não informa ficam como estavam. CNPJ que não está ATIVO aparece em vermelho
+  e a ficha fica com status Inativo.
+
+FONTES (tentadas em ordem, passa para a próxima se uma falhar)
+  1. BrasilAPI   https://brasilapi.com.br/api/cnpj/v1/{cnpj}
+  2. CNPJ.ws     https://publica.cnpj.ws/cnpj/{cnpj}   (traz a Inscrição Estadual; limite ~3 consultas/min)
+  3. ReceitaWS   https://receitaws.com.br/v1/cnpj/{cnpj}  (limite ~3 consultas/min)
+  A Receita não oferece API aberta própria (o site oficial pede captcha); essas fontes publicam os
+  dados abertos do CNPJ da própria Receita. CPF não tem consulta pública: preencha manualmente.
+  A IE pode não vir: confira no Sintegra do estado.
+
+PARA USAR EM OUTRA TELA
+  consulta.DadosCnpj d = consulta.DialogoConsultaCnpj.consultar(this, txtCnpj.getText());
+  if (d != null) {
+      txtRazao.setText(d.razaoSocial);
+      txtEndereco.setText(d.logradouroCompleto());   // ou d.enderecoComNumero()
+      txtNumero.setText(d.numero);
+      ...
+  }
+  Botão pronto: consulta.DialogoConsultaCnpj.criarBotao()
+  Só a consulta, sem tela (fora da thread da tela): consulta.ConsultaCnpjService.consultar(cnpj)
+
+ARQUIVOS
+  DadosCnpj.java            dados retornados
+  ConsultaCnpjService.java  validação do CNPJ, consulta nas fontes, cache das últimas 50 consultas
+  DialogoConsultaCnpj.java  tela de conferência ("Preencher a ficha" / "Cancelar")
+  LeitorJson.java           leitor de JSON (sem bibliotecas externas)

@@ -1,0 +1,82 @@
+=====================================================================
+ MÓDULO NOTAS DA SEFAZ - NF-e emitidas para o CNPJ da loja
+=====================================================================
+
+ONDE FICA
+  Menu Estoque (MM) > "Notas da SEFAZ - NF-e emitidas para a loja (certificado digital) [Admin]"
+  Atalho Ctrl+D, ou o cartão "Notas da SEFAZ" na tela inicial.
+  Abre somente com a senha de um administrador (mesma regra das outras opções [Admin]).
+
+O QUE FAZ
+  1. CONSULTAR SEFAZ (F5)
+     Busca no Ambiente Nacional (web service NFeDistribuicaoDFe) todas as NF-e em que o CNPJ da loja
+     é destinatário. Na primeira vez vêm as notas dos últimos 90 dias (prazo da SEFAZ).
+     Cada nota aparece primeiro como RESUMO (fornecedor, valor, data, situação).
+     Cancelamentos feitos pelo fornecedor chegam sozinhos e a nota fica vermelha (CANCELADA).
+
+  2. CIÊNCIA DA OPERAÇÃO (F6)
+     Evento que libera o XML completo. Pode selecionar várias notas (Ctrl / Shift).
+     Em "Manifestar..." estão também: Confirmação da Operação, Desconhecimento e Operação não Realizada
+     (estes ficam registrados na SEFAZ - use com atenção).
+
+  3. INTEGRAR NA ENTRADA DE NF-e (Enter)
+     Envia o XML completo para o módulo Entrada de NF-e, com TODOS os dados (fornecedor, itens,
+     quantidades, NCM, CFOP, impostos), para vincular os produtos e clicar em INCLUIR NOTA.
+     Se a nota ainda só tem o resumo, o sistema envia a Ciência e baixa o XML na hora.
+     Nada entra no estoque sem o INCLUIR NOTA da Entrada. Nota já integrada não entra de novo.
+
+  4. IMPORTAR XML - NF-e / NFC-e (F7)
+     Para XML recebido por e-mail ou pendrive. ATENÇÃO: a SEFAZ NÃO distribui NFC-e (modelo 65)
+     para o comprador - a consulta automática só traz NF-e (modelo 55). Cupom NFC-e só entra por
+     arquivo XML. (Além disso, NFC-e para destinatário com CNPJ está sendo vedada; o fornecedor
+     deve emitir NF-e.)
+
+SEGURANÇA
+  - Senha de administrador para abrir o módulo; toda ação fica na tabela sefaz_dfe_log
+    (data, usuário, administrador, ação, chave, retorno da SEFAZ).
+  - Certificado A1: a SENHA NUNCA É GRAVADA. Fica só na memória enquanto o sistema estiver aberto
+    (compartilhada com a Entrada de NF-e - digita uma vez só). O caminho do .pfx é lembrado.
+  - O certificado só consulta/manifesta CNPJs com a mesma raiz (matriz e filiais) e o CNPJ precisa
+    ser o da empresa configurada no emitente.properties (CNPJ_EMITENTE).
+  - Comunicação HTTPS com o certificado do cliente (TLS mútuo).
+  - XML lido com proteção contra XXE (DTD/entidades externas bloqueadas).
+  - ASSINATURA DIGITAL conferida em todo XML completo:
+        Válida          = XML original, assinado pelo próprio fornecedor;
+        NÃO CONFERE     = o XML foi alterado depois de assinado (valor, item...);
+        Sem assinatura  = XML sem assinatura.
+    Nos dois últimos casos a integração exige NOVA senha de administrador.
+  - Nota cancelada/denegada não pode ser integrada.
+  - Destinatário diferente da loja ou nota de entrada do fornecedor (tpNF=0) pedem confirmação.
+
+REGRAS DA SEFAZ (para o CNPJ não ser bloqueado) - NT 2014.002
+  - A consulta segue a fila de NSU, 50 documentos por vez (até 1.000 por clique).
+  - Quando a fila acaba ou a SEFAZ responde 137 (nada novo), a próxima consulta só é liberada
+    após 1 HORA. O horário aparece na tela ("próxima liberada às ...").
+  - Resposta 656 (consumo indevido): o módulo bloqueia por 1 hora.
+  - Consulta por chave (baixar XML de uma nota): no máximo 20 por hora - o sistema para em 19.
+  - Só um computador consulta por vez (trava no MySQL). Os outros recebem um aviso.
+
+PRIMEIRO USO
+  1. Abra o módulo (Ctrl+D) com a senha do administrador.
+  2. "Certificado A1..." > selecione o .pfx do e-CNPJ e digite a senha.
+  3. Confira o CNPJ da loja, o ambiente (Produção) e a UF (código IBGE: 35 = SP).
+  4. F5 Consultar SEFAZ.
+
+TABELAS CRIADAS SOZINHAS (MySQL)
+  sefaz_dfe           notas (resumo, XML completo, situação, manifestação, assinatura)
+  sefaz_dfe_controle  último NSU e horário liberado para a próxima consulta
+  sefaz_dfe_log       auditoria
+  O vínculo com o estoque é lido da tabela notas_entrada (coluna CHAVE) do módulo Entrada de NF-e.
+
+ARQUIVOS
+  entrada/ModuloNotasSefaz.java       tela
+  entrada/SincronizadorDFe.java       consulta por NSU, ciência, download por chave, limites
+  entrada/NotasSefazRepository.java   banco
+  entrada/LeitorDocumentoSefaz.java   leitura de resNFe / procNFe / eventos
+  entrada/AssinaturaXmlNFe.java       conferência da assinatura digital
+  entrada/NotaSefaz.java              modelo
+  Servico/CertificadoSessao.java      certificado da sessão (senha só em memória)
+  Servico/ConsultaDFe.java            interface da consulta (permite testar com SEFAZ simulada)
+  Alterados: DistribuicaoDFeService / ManifestacaoDestinatarioService (consulta por filial),
+             DialogoBaixarSefaz (certificado compartilhado), ModuloEntradaNF (importarXml),
+             visao/TelaMenuPrincipal (menu, cartão, atalho Ctrl+D).

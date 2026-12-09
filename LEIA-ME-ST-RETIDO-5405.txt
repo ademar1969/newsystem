@@ -1,0 +1,32 @@
+CORRECAO DA REJEICAO 938 (CFOP 5405 / CSOSN 500 / CST 60)
+=========================================================
+
+O QUE ERA
+  Rejeicao 938 - Nao informada vBCSTRet, pST, vICMSSubstituto e vICMSSTRet.
+  Na NF-e (modelo 55) para cliente CONTRIBUINTE (indFinal = 0, "Consumidor final"
+  desmarcado no Faturamento), o item com ST ja retido (CFOP 5405) precisa informar
+  o ICMS-ST que foi retido na compra.
+
+O QUE O SISTEMA FAZ AGORA
+  Ao gerar a NF-e, para cada item CSOSN 500 / CST 60 procura a ULTIMA NOTA DE ENTRADA
+  do produto (tabela notas_entrada_itens, pelo produto vinculado) e le o XML da compra:
+    1) na tabela sefaz_dfe (notas baixadas da SEFAZ), ou
+    2) na pasta xmls_baixados\CHAVE.xml
+  e calcula proporcional a quantidade vendida (usa o FATOR da entrada):
+    vBCSTRet, pST (ICMS-ST + FCP-ST), vICMSSubstituto, vICMSSTRet
+    e, se o fornecedor cobrou FCP-ST: vBCFCPSTRet, pFCPSTRet, vFCPSTRet.
+
+  Produto sem nota de entrada com ST (ou XML nao encontrado): os campos vao ZERADOS
+  - a SEFAZ aceita, mas o certo e dar entrada da nota de compra do produto.
+  Consumidor final (indFinal = 1) e NFC-e: nada muda.
+
+ARQUIVOS
+  novo:     src/main/java/fiscal/sefaz/StRetido.java
+  alterado: src/main/java/fiscal/sefaz/NfeXml.java
+            src/main/java/fiscal/sefaz/NotaFiscal.java
+            src/main/java/fiscal/NfeNotaBuilder.java
+            src/main/java/faturamento/NfeFaturamentoNotaBuilder.java
+
+INSTALAR
+  - Sistema instalado: feche o NewSystem e troque o NewSystemV1.jar pelo novo.
+  - Projeto: copie a pasta src por cima da do projeto e faca o build (mvn package).

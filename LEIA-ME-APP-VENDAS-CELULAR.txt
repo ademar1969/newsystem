@@ -1,0 +1,65 @@
+APP DE VENDAS NO CELULAR (AGENTE) - 05/11/2026
+==============================================
+O sistema agora tem um "agente" que atende um app de vendas no celular Android:
+cadastro de cliente pelo CNPJ (Receita + IBGE + SEFAZ + link Sintegra), venda que entra
+em pre-vendas, validacao (cliente, NCM, certificado), emissao da NF-e pelo agente,
+DANFE no celular e envio da nota para o e-mail da ficha do cliente.
+
+ARQUIVOS NOVOS
+  src/main/java/agente/          (agente: servidor, clientes, vendas, tela de controle)
+  src/main/java/email/EmailAutomatico.java
+  src/main/resources/agente/app/ (o app do celular: index.html, app.js, icones...)
+ALTERADO
+  src/main/java/visao/TelaMenuPrincipal.java  (item de menu + iniciar com o sistema)
+Banco: a tabela app_venda e criada sozinha na primeira vez.
+
+COMO LIGAR
+  1. Gere o JAR (target/NewSystemV1.jar) e abra o sistema.
+  2. Menu Utilitarios > Agente do App de Vendas (celular) > Iniciar agente.
+     Marque "Iniciar o agente junto com o sistema" para nao precisar ligar todo dia.
+  3. Na primeira vez o Windows pergunta sobre o firewall: PERMITIR (redes privadas).
+  4. Celular no MESMO Wi-Fi: leia o QR Code da tela do agente (ou digite o endereco
+     http://IP-DO-COMPUTADOR:8085 no Chrome) e entre com usuario e senha do sistema.
+  5. Chrome > menu > "Adicionar a tela inicial" para criar o icone.
+     Para abrir como app em tela cheia: chrome://flags > "Insecure origins treated as
+     secure" > coloque o endereco do agente > Enabled > reiniciar o Chrome.
+
+CONFIGURACAO (agente.properties, na pasta do sistema - ou pela tela do agente)
+  PORTA=8085  CFOP_PADRAO=5102 (fora do estado vira 6102)  INICIAR_COM_SISTEMA=false
+  ENVIAR_EMAIL_PADRAO=true  SESSAO_HORAS=12
+
+ANTES DE USAR EM PRODUCAO
+  - Faca a primeira emissao em HOMOLOGACAO (AMBIENTE=2 no emitente.properties).
+  - O agente precisa do mesmo certificado e da mesma configuracao fiscal do caixa.
+  - Venda do app aparece no Monitor de Pre-Vendas como APP-numero. Nao finalize no caixa
+    uma venda do app (o caixa carrega pre-vendas pelo cliente e juntaria os itens).
+  - O preco vem do cadastro do produto (o celular nao altera preco). O estoque baixa ao
+    gravar a pre-venda e volta se ela for cancelada no app.
+  - Acesso pela internet (fora da loja) nao esta preparado: precisaria de HTTPS.
+
+1.11.0 - NF-E PELO CELULAR E PONTE PELA NUVEM (23/11/2026)
+=========================================================
+NO CELULAR
+  - Natureza da operacao escolhida na venda (5102/6102, 5405/6404, 5101/6101, 5949/6949).
+    Cliente de outro estado usa o CFOP 6xxx sozinho. A natureza vai no XML e no DANFE.
+  - So pagamento a vista: DINHEIRO, PIX, CARTAO DEBITO, CARTAO CREDITO.
+  - Ao emitir: "Enviar por e-mail" + e-mail digitado (vazio = e-mail da ficha do cliente).
+  - Cliente novo: "Cliente cadastrado com sucesso (codigo N)".
+
+CELULAR FORA DA LOJA (PONTE PELA NUVEM)
+  CELULAR --https--> NUVEM (IntegraNuvem 1.4.0, /celular/CODIGO/) <--busca a cada 25 s-- NEWSYSTEM DA LOJA
+  1. A loja precisa estar conectada na nuvem: Integracao entre Filiais > aba 5 (matriz ativada / filial conectada).
+  2. Agentes > Agente do App de Vendas > "Ligar nuvem". Marque "Ligar a ponte pela nuvem junto com o sistema".
+  3. Escolha o endereco https://.../celular/CODIGO/ na lista e leia o QR Code.
+     Primeira vez: o navegador avisa do certificado proprio -> Avancado > Continuar.
+  4. Entre com usuario e senha do sistema (conferidos na loja; a nuvem so repassa).
+  - So conexao de SAIDA da loja (nao abre porta no roteador). Certificado e banco ficam na loja.
+  - NewSystem fechado / sem internet: o celular mostra "loja desconectada".
+  - "Trocar codigo da nuvem" gera outro endereco (o antigo para de funcionar).
+  - Agente sem tela: java -Dloader.main=agente.AgenteVendas -cp NewSystemV1.jar
+      org.springframework.boot.loader.PropertiesLauncher --ponte
+  agente.properties: PONTE_NUVEM=true|false  CODIGO_CELULAR=(gerado sozinho)
+  Arquivos: agente/PonteNuvem.java (novo); AgenteVendas (Pedido/Resposta: mesma logica Wi-Fi e nuvem),
+            VendaAgente, AgenteConfig, TelaAgenteVendas, CentralAgentes, ClienteAgente,
+            fiscal/NfeNotaBuilder + EmissorNfeService (natureza), integracao/RepositorioIntegrador (fabrica publica),
+            resources/agente/app (enderecos relativos, natureza, e-mail).

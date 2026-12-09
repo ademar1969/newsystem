@@ -1,0 +1,27 @@
+NewSystem - Erro "PKIX path building failed" (certificado da SEFAZ nao confiavel)
+================================================================================
+
+CAUSA
+  O Java nao traz as Autoridades Certificadoras da ICP-Brasil, usadas pelos servidores
+  da SEFAZ. O sistema so usava o truststore_sefaz.jks se ele estivesse na PASTA ATUAL de
+  onde o programa foi aberto - aberto por outro atalho/pasta, a SEFAZ ficava "nao confiavel".
+
+O QUE MUDOU
+  1. A cadeia atual da SEFAZ-SP vai DENTRO do programa (AC Raiz Brasileira v10 e
+     AC SOLUTI SSL EV G4, validas ate 2032). Nao precisa instalar nada no Java.
+  2. O servidor e aceito se qualquer base confiar: cacerts do Java, certificados embutidos,
+     truststore_sefaz.jks (pasta atual, PASTA_NFCE ou %USERPROFILE%\.newsystem) ou
+     arquivos .crt/.cer/.zip na pasta cadeia (PASTA_NFCE\cadeia, ex.: C:\nfce\cadeia).
+  3. Ferramentas SEFAZ > aba Status / Consulta > "Instalar certificados da SEFAZ":
+     se a SEFAZ trocar de Autoridade Certificadora, o sistema conecta, mostra a cadeia
+     para conferir e grava em PASTA_NFCE\cadeia.
+  4. Mensagem certa: quando a conexao segura e recusada (ou nao ha internet) a nota NAO
+     foi enviada - antes o sistema dizia "pode ter sido autorizada". O mesmo numero e usado
+     no proximo envio.
+
+ARQUIVOS
+  novos:     Servico/ConfiancaSefaz.java, src/main/resources/cadeia/*.crt
+  alterados: Servico/CertificadoA1Service.java, Servico/SefazHttp.java, fiscal/RetornoNfce.java,
+             fiscal/sefaz/SefazNfeClient.java, fiscal/TelaFerramentasSefaz.java,
+             fiscal/EmissorNfceService.java, fiscal/EmissorNfeService.java,
+             faturamento/EmissorFaturamentoService.java

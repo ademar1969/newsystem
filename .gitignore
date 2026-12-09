@@ -1,0 +1,62 @@
+# ---------------------------------------------------------------
+# NewSystem - só o código vai para o GitHub (repositório PRIVADO).
+# Senhas, certificados e dados de clientes NUNCA entram aqui.
+# ---------------------------------------------------------------
+
+# compilação e IDEs
+target/
+out/
+bin/
+*.class
+*.iml
+.idea/
+.kotlin
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+.vscode/
+.DS_Store
+vendasnfe/
+META-INF/
+
+# cópias antigas
+BACKUP_*/
+BACKUP_*
+pom_old.xml
+*.patch
+*.zip
+
+# certificados, chaves e configurações de cada cliente (senhas)
+*.pfx
+*.p12
+*.jks
+*.pem
+*.key
+*.properties
+!*.properties.exemplo
+configuracao.xml
+
+# dados de clientes (bancos, notas, pastas por CNPJ)
+*.sql
+!src/main/java/pix/pix_tabelas.sql
+!src/main/java/visao/banco_nfce_mysql.sql
+xmls_baixados/
+[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]/
+DANFE_*
+*.xml
+!pom.xml
+
+# logs
+*.log
+
+# copias locais (backup de banco / arquivos)
+backup/
