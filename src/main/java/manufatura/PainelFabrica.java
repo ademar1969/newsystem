@@ -19,7 +19,7 @@ import java.util.Map;
  * 1.34.0 - Desenho da fábrica: caldeira e tanques por etapa, da esquerda para a direita
  * (Caldeira -> Brassagem -> Resfriamento -> Fermentação -> Maturação -> Envase).
  *
- * Cores (equipamento EM USO): caldeira em batelada = VERMELHO (chama piscando), brassagem e resfriamento = AMARELO,
+ * Cores (equipamento EM USO): caldeira, brassagem e resfriamento em andamento = VERMELHO (trilha), tempo da etapa concluído = AMARELO,
  * fermentação = LARANJA, maturação = AZUL, envase = VERDE. Livre = cinza claro, limpeza = azul claro, manutenção = cinza.
  * O nível do líquido acompanha volume / capacidade. Clique no equipamento para as ações.
  */
@@ -147,10 +147,11 @@ public class PainelFabrica extends JPanel {
             case FabricaRepository.LIMPEZA: return LIMPEZA;
             case FabricaRepository.MANUTENCAO: return MANUTENCAO;
             case FabricaRepository.EM_USO:
+                if (e.pronto()) return AMARELO;            // tempo da etapa concluído: pode passar para o próximo tanque
                 switch (e.tipo) {
-                    case FabricaRepository.CALDEIRA: return VERMELHO;
+                    case FabricaRepository.CALDEIRA:
                     case FabricaRepository.BRASSAGEM:
-                    case FabricaRepository.RESFRIAMENTO: return AMARELO;
+                    case FabricaRepository.RESFRIAMENTO: return VERMELHO;   // etapa quente em andamento
                     case FabricaRepository.FERMENTACAO: return LARANJA;
                     case FabricaRepository.MATURACAO: return AZUL;
                     default: return VERDE;
@@ -271,7 +272,7 @@ public class PainelFabrica extends JPanel {
         g.setFont(getFont().deriveFont(Font.BOLD, 12f));
         centro(g, corta(e.nome, 26), cx, y);
         // situação em "pílula" colorida
-        String st = FabricaRepository.CALDEIRA.equals(e.tipo) && e.emUso() ? "EM BATELADA" : FabricaRepository.nomeStatus(e.status).toUpperCase();
+        String st = e.pronto() ? "TEMPO CONCLUÍDO" : FabricaRepository.CALDEIRA.equals(e.tipo) && e.emUso() ? "EM BATELADA" : FabricaRepository.nomeStatus(e.status).toUpperCase();
         Color cor = cor(e);
         g.setFont(getFont().deriveFont(Font.BOLD, 11f));
         int w = g.getFontMetrics().stringWidth(st) + 16;
@@ -286,7 +287,7 @@ public class PainelFabrica extends JPanel {
             centro(g, "Lote " + e.loteNumero, cx, linha);
             centro(g, corta(e.produto, 28), cx, linha + 14);
             centro(g, ManufaturaRepository.fmt(e.volume) + " / " + ManufaturaRepository.fmt(e.capacidade) + " L", cx, linha + 28);
-            centro(g, tempo(e.desde), cx, linha + 42);
+            centro(g, tempo(e.desde) + (e.previstoFim == null ? "" : " · " + falta(e.previstoFim)), cx, linha + 42);
         } else {
             centro(g, "Capacidade " + ManufaturaRepository.fmt(e.capacidade) + " L", cx, linha);
             if (e.desde != null) centro(g, tempo(e.desde), cx, linha + 14);
@@ -294,7 +295,7 @@ public class PainelFabrica extends JPanel {
     }
 
     private void legenda(Graphics2D g) {
-        Object[][] itens = {{VERMELHO, "Caldeira em batelada"}, {AMARELO, "Brassagem / resfriamento"}, {LARANJA, "Fermentação"},
+        Object[][] itens = {{VERMELHO, "Batelada, brassagem e resfriamento em andamento"}, {AMARELO, "Tempo da etapa concluído"}, {LARANJA, "Fermentação"},
                 {AZUL, "Maturação"}, {VERDE, "Envase"}, {LIVRE, "Livre"}, {LIMPEZA, "Limpeza"}, {MANUTENCAO, "Manutenção"}};
         g.setFont(getFont().deriveFont(12f));
         int x = 20, y = 22;
@@ -323,6 +324,16 @@ public class PainelFabrica extends JPanel {
     private static boolean escuro(Color c) { return (c.getRed() * 299 + c.getGreen() * 587 + c.getBlue() * 114) / 1000 < 140; }
 
     private static String corta(String s, int max) { return s == null ? "" : s.length() > max ? s.substring(0, max - 1) + "…" : s; }
+
+    /** "faltam 2 h 10 min" até o fim previsto da etapa, ou "PRONTO". */
+    static String falta(Date fim) {
+        if (fim == null) return "";
+        long min = (fim.getTime() - System.currentTimeMillis() + 59999) / 60000;
+        if (min <= 0) return "PRONTO";
+        if (min < 60) return "faltam " + min + " min";
+        if (min < 48 * 60) return "faltam " + (min / 60) + " h" + (min % 60 > 0 ? " " + (min % 60) + " min" : "");
+        return "faltam " + (min / 1440) + " dias" + (min % 1440 >= 60 ? " " + (min % 1440 / 60) + " h" : "");
+    }
 
     /** "há 3 h" / "há 2 dias" desde a última mudança. */
     static String tempo(Date d) {

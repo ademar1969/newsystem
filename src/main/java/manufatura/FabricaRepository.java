@@ -38,6 +38,10 @@ public class FabricaRepository {
         public String loteNumero = "", produto = "";
         public Date desde;
         public Double temperatura;
+        public Date previstoFim;     // fim previsto da etapa (tempo médio do produto)
+
+        /** Tempo da etapa já acabou (pode passar para o próximo tanque). */
+        public boolean pronto() { return emUso() && previstoFim != null && System.currentTimeMillis() >= previstoFim.getTime(); }
         public boolean ativo = true;
 
         public boolean emUso() { return EM_USO.equals(status); }
@@ -85,6 +89,9 @@ public class FabricaRepository {
                     + " acao VARCHAR(20) NOT NULL, data_hora DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,"
                     + " volume DECIMAL(15,3) NULL, temperatura DECIMAL(6,2) NULL, usuario VARCHAR(60) NULL, obs VARCHAR(200) NULL,"
                     + " KEY idx_fab_eqmov (equipamento_id, data_hora), KEY idx_fab_eqmov_lote (lote_id))");
+            try (ResultSet rs = c.getMetaData().getColumns(c.getCatalog(), null, "fab_equipamento", "previsto_fim")) {
+                if (!rs.next()) st.execute("ALTER TABLE fab_equipamento ADD COLUMN previsto_fim DATETIME NULL");
+            }
             try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM fab_equipamento")) {
                 if (rs.next() && rs.getInt(1) == 0) {
                     inserirInicial(c, "CAL-01", "CALDEIRA (BATELADA)", CALDEIRA, 500, 10);
@@ -148,6 +155,7 @@ public class FabricaRepository {
         e.desde = rs.getTimestamp("desde");
         double t = rs.getDouble("temperatura");
         e.temperatura = rs.wasNull() ? null : t;
+        e.previstoFim = rs.getTimestamp("previsto_fim");
         e.obs = ManufaturaRepository.nv(rs.getString("obs"));
         e.ordem = rs.getInt("ordem");
         e.ativo = rs.getInt("ativo") == 1;
@@ -240,7 +248,7 @@ public class FabricaRepository {
                 if (!LIVRE.equals(e.status)) throw new SQLException(e.codigo + " não está livre (" + nomeStatus(e.status) + ").");
                 Object[] lote = loteEmProducao(c, loteId);
                 checarVolume(e, volume);
-                ocupar(c, e.id, loteId, volume);
+                ocupar(c, e, loteId, volume);
                 mov(c, e.id, loteId, "ENTRADA", volume, null, usuario, obs == null || obs.isEmpty() ? "Lote " + lote[0] : obs);
                 c.commit();
             } catch (SQLException ex) {
@@ -263,7 +271,7 @@ public class FabricaRepository {
                 if (!LIVRE.equals(d.status)) throw new SQLException(d.codigo + " não está livre (" + nomeStatus(d.status) + ").");
                 checarVolume(d, volume);
                 esvaziarInterno(c, o, LIMPEZA);
-                ocupar(c, d.id, o.loteId, volume);
+                ocupar(c, d, o.loteId, volume);
                 String txt = "De " + o.codigo + " para " + d.codigo + (obs == null || obs.isEmpty() ? "" : " - " + obs);
                 mov(c, o.id, o.loteId, "SAIDA", o.volume, null, usuario, txt);
                 mov(c, d.id, o.loteId, "ENTRADA", volume, null, usuario, txt);
@@ -373,20 +381,131 @@ public class FabricaRepository {
                 + e.codigo + " (" + ManufaturaRepository.fmt(e.capacidade) + " L).");
     }
 
-    private static void ocupar(Connection c, int id, int loteId, double volume) throws SQLException {
+    private static void ocupar(Connection c, Equipamento e, int loteId, double volume) throws SQLException {
+        long agora = System.currentTimeMillis(), min = duracaoMinutos(c, e.tipo, loteId);
         try (PreparedStatement ps = c.prepareStatement("UPDATE fab_equipamento SET status = 'EM_USO', lote_id = ?, volume = ?,"
-                + " desde = ?, temperatura = NULL WHERE id = ?")) {
+                + " desde = ?, temperatura = NULL, previsto_fim = ? WHERE id = ?")) {
             ps.setInt(1, loteId);
             ps.setDouble(2, volume);
-            ps.setTimestamp(3, new Timestamp(System.currentTimeMillis()));
-            ps.setInt(4, id);
+            ps.setTimestamp(3, new Timestamp(agora));
+            if (min > 0) ps.setTimestamp(4, new Timestamp(agora + min * 60000L)); else ps.setNull(4, java.sql.Types.TIMESTAMP);
+            ps.setInt(5, e.id);
             ps.executeUpdate();
         }
     }
 
+    /** Tempo médio da etapa conforme a fórmula do lote (0 = sem tempo definido). */
+    static long duracaoMinutos(Connection c, String tipo, int loteId) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("SELECT p.horas_brassagem, p.horas_resfriamento, p.dias_fermentacao,"
+                + " p.dias_maturacao FROM fab_lote l JOIN fab_produto p ON p.id = l.produto_id WHERE l.id = ?")) {
+            ps.setInt(1, loteId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) return 0;
+                switch (tipo == null ? "" : tipo) {
+                    case CALDEIRA:
+                    case BRASSAGEM: return Math.round(rs.getDouble(1) * 60);
+                    case RESFRIAMENTO: return Math.round(rs.getDouble(2) * 60);
+                    case FERMENTACAO: return rs.getInt(3) * 1440L;
+                    case MATURACAO: return rs.getInt(4) * 1440L;
+                    default: return 0;
+                }
+            }
+        }
+    }
+
+    /** Próxima etapa da trilha (null = a próxima é o envase / quarentena). */
+    public static String proximoTipo(String tipo) {
+        switch (tipo == null ? "" : tipo) {
+            case CALDEIRA:
+            case BRASSAGEM: return RESFRIAMENTO;
+            case RESFRIAMENTO: return FERMENTACAO;
+            case FERMENTACAO: return MATURACAO;
+            default: return null;
+        }
+    }
+
+    /** Primeiro equipamento ativo e LIVRE do tipo que comporta o volume (null se não houver). */
+    public Equipamento primeiroLivre(String tipo, double volume) throws SQLException {
+        try (Connection c = conexao()) {
+            return primeiroLivre(c, tipo, volume, false);
+        }
+    }
+
+    private static Equipamento primeiroLivre(Connection c, String tipo, double volume, boolean travar) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("SELECT * FROM fab_equipamento WHERE ativo = 1 AND status = 'LIVRE'"
+                + " AND tipo = ? AND capacidade >= ? ORDER BY ordem, codigo LIMIT 1" + (travar ? " FOR UPDATE" : ""))) {
+            ps.setString(1, tipo);
+            ps.setDouble(2, volume);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? ler(rs) : null;
+            }
+        }
+    }
+
+    /** Trilha: passa o lote do equipamento para o primeiro tanque LIVRE da próxima etapa. Devolve o destino. */
+    public Equipamento avancar(int origemId, String usuario, String obs) throws SQLException {
+        try (Connection c = conexao()) {
+            c.setAutoCommit(false);
+            try {
+                Equipamento d = avancarInterno(c, travar(c, origemId), usuario, obs);
+                c.commit();
+                return d;
+            } catch (SQLException ex) {
+                c.rollback();
+                throw ex;
+            } finally {
+                c.setAutoCommit(true);
+            }
+        }
+    }
+
+    private static Equipamento avancarInterno(Connection c, Equipamento o, String usuario, String obs) throws SQLException {
+        if (!o.emUso() || o.loteId == null) throw new SQLException(o.codigo + " não está com nenhum lote.");
+        String prox = proximoTipo(o.tipo);
+        if (prox == null) throw new SQLException("O lote já está na " + nomeTipo(o.tipo).toLowerCase()
+                + ": use \"Fim da produção → Quarentena\" (quadro 6 da trilha).");
+        Equipamento d = primeiroLivre(c, prox, o.volume, true);
+        if (d == null) throw new SQLException("Nenhum tanque de " + nomeTipo(prox).toLowerCase() + " livre com capacidade para "
+                + ManufaturaRepository.fmt(o.volume) + " L.");
+        double volume = o.volume;
+        esvaziarInterno(c, o, LIMPEZA);
+        ocupar(c, d, o.loteId, volume);
+        String txt = "De " + o.codigo + " para " + d.codigo + (obs == null || obs.isEmpty() ? "" : " - " + obs);
+        mov(c, o.id, o.loteId, "SAIDA", volume, null, usuario, txt);
+        mov(c, d.id, o.loteId, "ENTRADA", volume, null, usuario, txt);
+        return d;
+    }
+
+    /**
+     * Avanço automático: todo equipamento com o tempo da etapa vencido passa para o próximo tanque livre.
+     * Devolve as mensagens (o que passou e o que ficou esperando tanque).
+     */
+    public List<String> avancarVencidos(String usuario) throws SQLException {
+        List<String> msgs = new ArrayList<>();
+        for (Equipamento e : listar(true)) {
+            if (!e.pronto() || proximoTipo(e.tipo) == null) continue;
+            try (Connection c = conexao()) {
+                c.setAutoCommit(false);
+                try {
+                    Equipamento o = travar(c, e.id);   // outro computador pode ter avançado antes
+                    if (!o.pronto()) { c.rollback(); continue; }
+                    Equipamento d = avancarInterno(c, o, usuario, "Avanço automático (tempo da etapa concluído)");
+                    c.commit();
+                    msgs.add("Lote " + e.loteNumero + ": " + e.codigo + " → " + d.codigo + " (" + nomeTipo(d.tipo) + ")");
+                } catch (SQLException ex) {
+                    c.rollback();
+                    msgs.add("Lote " + e.loteNumero + " em " + e.codigo + " esperando: " + ex.getMessage());
+                } finally {
+                    c.setAutoCommit(true);
+                }
+            }
+        }
+        return msgs;
+    }
+
     private static void esvaziarInterno(Connection c, Equipamento e, String novoStatus) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement("UPDATE fab_equipamento SET status = ?, lote_id = NULL, volume = NULL,"
-                + " desde = ?, temperatura = NULL WHERE id = ?")) {
+                + " desde = ?, temperatura = NULL, previsto_fim = NULL WHERE id = ?")) {
             ps.setString(1, novoStatus);
             ps.setTimestamp(2, new Timestamp(System.currentTimeMillis()));
             ps.setInt(3, e.id);

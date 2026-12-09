@@ -53,6 +53,8 @@ public class ManufaturaRepository {
     public static final String[] NOMES_BASE = {"Custo médio", "Último preço de compra", "Maior preço de compra", "Valor digitado no insumo"};
 
     public static final String P_FORMATO_LOTE = "formato_numero_lote";
+    /** 1 = quando acaba o tempo da etapa, o lote passa sozinho para o próximo tanque livre (trilha de produção). */
+    public static final String P_AVANCO_AUTO = "avanco_automatico_tanques";
 
     private static volatile boolean estruturaOk = false;
 
@@ -99,6 +101,7 @@ public class ManufaturaRepository {
         public String sigla = "";               // 2 a 6 letras para o número do lote (PIL, IPA, OCE)
         public Integer fichaModeloId;            // modelo de ficha de custo (null = Custos Indiretos)
         public String fichaModeloNome = "";
+        public double horasBrassagem = 6, horasResfriamento = 1;   // tempo médio das etapas quentes (trilha de produção)
         public Integer controleProduto;          // produto de venda (tabela produtos) que recebe o estoque
         public String descricaoProdutoVenda = "";
         public boolean ativo = true;
@@ -229,6 +232,8 @@ public class ManufaturaRepository {
             adicionarColuna(c, st, "fab_produto", "dias_validade", "INT NOT NULL DEFAULT 180");
             adicionarColuna(c, st, "fab_lote", "data_validade", "DATE NULL");
             adicionarColuna(c, st, "fab_produto", "ficha_modelo_id", "INT NULL");
+            adicionarColuna(c, st, "fab_produto", "horas_brassagem", "DECIMAL(7,2) NOT NULL DEFAULT 6");
+            adicionarColuna(c, st, "fab_produto", "horas_resfriamento", "DECIMAL(7,2) NOT NULL DEFAULT 1");
             if (adicionarColuna(c, st, "fab_produto", "sigla", "VARCHAR(8) NULL")) {
                 st.executeUpdate("UPDATE fab_produto SET sigla = CASE codigo WHEN 'CRV-PILSEN' THEN 'PIL' WHEN 'CRV-PIL-OCE' THEN 'OCE'"
                         + " WHEN 'CRV-PIL-CIT' THEN 'CIT' ELSE NULL END");
@@ -277,6 +282,7 @@ public class ManufaturaRepository {
             ps.executeUpdate();
         }
         parametroPadrao(c, P_FORMATO_LOTE, 1, "Número do lote: 0 = L2026-0001 | 1 = SIGLA-AAMMDD-NN, ex. PIL-261209-01 (recomendado) | 2 = AADDD-NN (dia juliano)");
+        parametroPadrao(c, P_AVANCO_AUTO, 1, "Trilha de produção: 1 = ao acabar o tempo da etapa o lote passa sozinho para o próximo tanque livre; 0 = só avisa");
 
         try (Statement st = c.createStatement(); ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM fab_produto")) {
             if (rs.next() && rs.getInt(1) > 0) return;
@@ -369,7 +375,7 @@ public class ManufaturaRepository {
         }
         // ordem fixa para a tela
         Map<String, Object[]> ord = new LinkedHashMap<>();
-        for (String k : new String[]{P_HORA_HOMEM, P_KWH, P_ALUGUEL, P_FIXOS, P_PRODUCAO_MENSAL, P_MARGEM, P_BASE_CUSTO, P_FORMATO_LOTE}) {
+        for (String k : new String[]{P_HORA_HOMEM, P_KWH, P_ALUGUEL, P_FIXOS, P_PRODUCAO_MENSAL, P_MARGEM, P_BASE_CUSTO, P_FORMATO_LOTE, P_AVANCO_AUTO}) {
             if (m.containsKey(k)) ord.put(k, m.remove(k));
         }
         ord.putAll(m);
@@ -385,7 +391,7 @@ public class ManufaturaRepository {
         }
     }
 
-    private static double parametro(Connection c, String chave) throws SQLException {
+    static double parametro(Connection c, String chave) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement("SELECT valor FROM fab_parametro WHERE chave = ?")) {
             ps.setString(1, chave);
             try (ResultSet rs = ps.executeQuery()) { return rs.next() ? rs.getDouble(1) : 0; }
@@ -797,6 +803,8 @@ public class ManufaturaRepository {
         p.sigla = nv(rs.getString("sigla"));
         int fm = rs.getInt("ficha_modelo_id");
         p.fichaModeloId = rs.wasNull() || fm <= 0 ? null : fm;
+        p.horasBrassagem = rs.getDouble("horas_brassagem");
+        p.horasResfriamento = rs.getDouble("horas_resfriamento");
         try { p.fichaModeloNome = nv(rs.getString("ficha_nome")); } catch (SQLException semJoin) { }
         int cp = rs.getInt("controle_produto");
         p.controleProduto = rs.wasNull() ? null : cp;
@@ -817,7 +825,7 @@ public class ManufaturaRepository {
         {
             String campos = "codigo=?, descricao=?, estilo=?, volume_lote=?, litros_por_unidade=?, rendimento_pct=?,"
                     + " horas_homem_lote=?, kwh_lote=?, dias_fermentacao=?, dias_maturacao=?, dias_quarentena=?,"
-                    + " controle_produto=?, obs=?, ativo=?, dias_validade=?, sigla=?, ficha_modelo_id=?";
+                    + " controle_produto=?, obs=?, ativo=?, dias_validade=?, sigla=?, ficha_modelo_id=?, horas_brassagem=?, horas_resfriamento=?";
             String sql = p.id == 0 ? "INSERT INTO fab_produto SET " + campos : "UPDATE fab_produto SET " + campos + " WHERE id=?";
             try (PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
                 ps.setString(1, p.codigo.trim());
@@ -837,7 +845,9 @@ public class ManufaturaRepository {
                 ps.setInt(15, Math.max(0, p.diasValidade));
                 ps.setString(16, corta(p.sigla == null ? "" : p.sigla.trim().toUpperCase().replaceAll("[^A-Z0-9]", ""), 8));
                 if (p.fichaModeloId == null) ps.setNull(17, java.sql.Types.INTEGER); else ps.setInt(17, p.fichaModeloId);
-                if (p.id != 0) ps.setInt(18, p.id);
+                ps.setDouble(18, Math.max(0, p.horasBrassagem));
+                ps.setDouble(19, Math.max(0, p.horasResfriamento));
+                if (p.id != 0) ps.setInt(20, p.id);
                 ps.executeUpdate();
                 if (p.id == 0) try (ResultSet rs = ps.getGeneratedKeys()) { rs.next(); p.id = rs.getInt(1); }
             }

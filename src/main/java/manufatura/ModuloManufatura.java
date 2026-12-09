@@ -584,6 +584,7 @@ public class ModuloManufatura extends JFrame {
                 rend = new JTextField(n2(p.rendimentoPct), 8), hh = new JTextField(n2(p.horasHomemLote), 8),
                 kwh = new JTextField(n2(p.kwhLote), 8), dFer = new JTextField(String.valueOf(p.diasFermentacao), 5),
                 dMat = new JTextField(String.valueOf(p.diasMaturacao), 5), dQua = new JTextField(String.valueOf(p.diasQuarentena), 5), dVal = new JTextField(String.valueOf(p.diasValidade), 5),
+                hBra = new JTextField(n2(p.horasBrassagem), 5), hRes = new JTextField(n2(p.horasResfriamento), 5),
                 obs = new JTextField(p.obs, 30);
         final Integer[] controle = {p.controleProduto};
         JLabel lblVenda = new JLabel(p.controleProduto == null ? "(nenhum)" : p.controleProduto + " - " + p.descricaoProdutoVenda);
@@ -617,9 +618,9 @@ public class ModuloManufatura extends JFrame {
         JCheckBox ativo = new JCheckBox("Ativo", p.ativo);
         JPanel f = formulario(new String[]{"Código", "Descrição", "Estilo", "Sigla para o número do lote (ex.: PIL, LAG, CIT)", "Volume do lote padrão (L)",
                         "Litros por unidade de venda (ex.: barril 30 L = 30)", "Rendimento (% do volume que vira produto)",
-                        "Horas homem por lote", "Energia por lote (kWh)", "Dias de fermentação", "Dias de maturação",
+                        "Horas homem por lote", "Energia por lote (kWh)", "Tempo médio de brassagem (h)", "Tempo de resfriamento (h)", "Dias de fermentação", "Dias de maturação",
                         "Dias de quarentena", "Validade da cerveja (dias após o envase)", "Ficha de custo usada", "Produto de venda (recebe o estoque)", "Observação", ""},
-                new JComponent[]{cod, desc, estilo, sigla, vol, lpu, rend, hh, kwh, dFer, dMat, dQua, dVal, cbModelo, venda, obs, ativo});
+                new JComponent[]{cod, desc, estilo, sigla, vol, lpu, rend, hh, kwh, hBra, hRes, dFer, dMat, dQua, dVal, cbModelo, venda, obs, ativo});
         if (TeclaEsc.confirmar(this, f, atual == null ? "Novo produto fabricado" : "Alterar produto fabricado",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
         try {
@@ -634,6 +635,8 @@ public class ModuloManufatura extends JFrame {
             p.rendimentoPct = num(rend.getText());
             p.horasHomemLote = num(hh.getText());
             p.kwhLote = num(kwh.getText());
+            p.horasBrassagem = num(hBra.getText());
+            p.horasResfriamento = num(hRes.getText());
             p.diasFermentacao = (int) num(dFer.getText());
             p.diasMaturacao = (int) num(dMat.getText());
             p.diasQuarentena = (int) num(dQua.getText());
@@ -917,12 +920,15 @@ public class ModuloManufatura extends JFrame {
         return lista.get(t.convertRowIndexToModel(r));
     }
 
-    private void novoLote() {
+    private void novoLote() { abrirLote(false); }
+
+    /** Abre o lote (baixa dos insumos). Na trilha (quadro 1) já coloca no primeiro tanque de brassagem livre. */
+    private Lote abrirLote(boolean trilha) {
         try {
             List<Produto> prods = repo.produtos(true);
             if (prods.isEmpty()) {
                 aviso("Cadastre um produto fabricado com fórmula primeiro.");
-                return;
+                return null;
             }
             JComboBox<Produto> cb = new JComboBox<>(prods.toArray(new Produto[0]));
             JTextField vol = new JTextField(n3(prods.get(0).volumeLote), 10);
@@ -936,8 +942,8 @@ public class ModuloManufatura extends JFrame {
                             "Observação (tanque, receita...)"},
                     new JComponent[]{cb, numero, vol, obs});
             f.add(new JLabel("<html><i>Ao gravar, os insumos da fórmula saem do estoque (proporcional ao volume).</i></html>"));
-            if (TeclaEsc.confirmar(this, f, "Novo lote de fabricação", JOptionPane.OK_CANCEL_OPTION,
-                    JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
+            if (TeclaEsc.confirmar(this, f, trilha ? "Trilha de produção - 1. Novo lote" : "Novo lote de fabricação", JOptionPane.OK_CANCEL_OPTION,
+                    JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return null;
             Produto p = (Produto) cb.getSelectedItem();
             double v = num(vol.getText());
             Lote l;
@@ -946,20 +952,27 @@ public class ModuloManufatura extends JFrame {
             } catch (ManufaturaRepository.FaltaInsumoException fe) {
                 if (TeclaEsc.confirmar(this, fe.getMessage() + "\n\nProduzir mesmo assim? (o estoque desses "
                         + "insumos fica negativo até lançar a entrada)", "Insumos insuficientes", JOptionPane.YES_NO_OPTION,
-                        JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) return;
+                        JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) return null;
                 l = repo.criarLote(p.id, v, numero.getText(), usuario, obs.getText(), true);
             }
             cbStatusLote.setSelectedItem("TODOS");
             carregarLotes();
+            if (trilha) {
+                iniciarBrassagem(l);
+                return l;
+            }
             info("Lote " + l.numero + " aberto: " + n3(l.volumePrevisto) + " L de " + l.produto
                     + ".\nOs insumos já saíram do estoque. No fim da produção use \"Fim da produção → Quarentena\".");
+            return l;
         } catch (Exception ex) {
             erro(ex);
+            return null;
         }
     }
 
-    private void enviarQuarentena() {
-        Lote l = loteSelecionado(tLotes, listaLotes);
+    private void enviarQuarentena() { enviarQuarentena(loteSelecionado(tLotes, listaLotes)); }
+
+    private void enviarQuarentena(Lote l) {
         if (l == null) return;
         if (!ManufaturaRepository.PRODUCAO.equals(l.status)) {
             aviso("Só lotes em PRODUCAO vão para a quarentena.");
@@ -978,6 +991,7 @@ public class ModuloManufatura extends JFrame {
                     JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
             Lote r = repo.enviarQuarentena(l.id, num(vol.getText()), num(hh.getText()), num(kwh.getText()), usuario);
             carregarLotes();
+            if (painelFabrica != null && painelFabrica.isShowing()) carregarFabrica();
             info("Lote " + r.numero + " em quarentena até " + D.format(r.liberacaoPrevista) + ".\nCusto total R$ "
                     + n2(r.custoTotal) + " · R$ " + n4(r.custoLitro) + " por litro.");
         } catch (Exception ex) {
@@ -1217,16 +1231,133 @@ public class ModuloManufatura extends JFrame {
         JScrollPane sp = new JScrollPane(painelFabrica);
         sp.getVerticalScrollBar().setUnitIncrement(16);
         sp.setBorder(BorderFactory.createEmptyBorder());
-        // atualiza sozinho a cada 30 s enquanto a aba está aberta (outros computadores podem mexer)
+        trilha = new TrilhaProducao(this::acoesTrilha);
+        JPanel topo = new JPanel(new BorderLayout());
+        topo.add(barra, BorderLayout.NORTH);
+        topo.add(trilha, BorderLayout.CENTER);
+        lblAvanco.setBorder(new EmptyBorder(2, 20, 4, 8));
+        lblAvanco.setForeground(new Color(0xB71C1C));
+        topo.add(lblAvanco, BorderLayout.SOUTH);
+        // a cada 30 s: avanço automático dos tanques (se ligado) e atualização do desenho (outros computadores podem mexer)
         new Timer(30000, e -> {
+            avancoAutomatico();
             if (painelFabrica.isShowing()) recarregarAbaAtual();
         }).start();
-        return comBarra(barra, sp);
+        return comBarra(topo, sp);
+    }
+
+    // ------------------------------------------------------------------ TRILHA DE PRODUÇÃO
+    private TrilhaProducao trilha;
+    private final JLabel lblAvanco = new JLabel(" ");
+    private final java.util.Set<String> avisosMostrados = new java.util.HashSet<>();
+
+    /** Lote que acabou de ser aberto no quadro 1: vai para o primeiro tanque de brassagem (ou caldeira) livre. */
+    private void iniciarBrassagem(Lote l) {
+        try {
+            FabricaRepository.Equipamento b = fab.primeiroLivre(FabricaRepository.BRASSAGEM, l.volumePrevisto);
+            if (b == null) b = fab.primeiroLivre(FabricaRepository.CALDEIRA, l.volumePrevisto);
+            if (b == null) {
+                aviso("Lote " + l.numero + " aberto (insumos já baixados), mas nenhum tanque de brassagem está LIVRE com capacidade para "
+                        + n3(l.volumePrevisto) + " L.\nQuando liberar, clique no tanque e use \"Colocar lote em produção\".");
+            } else {
+                fab.alocar(b.id, l.id, l.volumePrevisto, usuario, "Trilha: início da brassagem");
+                FabricaRepository.Equipamento agora = null;
+                for (FabricaRepository.Equipamento x : fab.listar(true)) if (x.id == b.id) agora = x;
+                info("Lote " + l.numero + " - " + l.produto + " (" + n3(l.volumePrevisto) + " L)\nem brassagem no " + b.codigo + " - " + b.nome
+                        + (agora != null && agora.previstoFim != null ? "\nFim previsto: " + new SimpleDateFormat("dd/MM HH:mm").format(agora.previstoFim)
+                        + " (" + PainelFabrica.falta(agora.previstoFim) + ")" : "")
+                        + "\n\nAo acabar o tempo o lote passa sozinho para o resfriamento (parâmetro \"" + ManufaturaRepository.P_AVANCO_AUTO + "\").");
+            }
+            carregarFabrica();
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    /** Clique num quadro da trilha. */
+    private void acoesTrilha(int etapa, Component origem, int x, int y) {
+        if (etapa == TrilhaProducao.NOVO) {
+            abrirLote(true);
+            return;
+        }
+        try {
+            if (listaEquip == null) carregarFabrica();
+            JPopupMenu m = new JPopupMenu();
+            boolean algum = false;
+            int etapaLotes = etapa == TrilhaProducao.ENVASE ? TrilhaProducao.MATURACAO : etapa;
+            for (FabricaRepository.Equipamento e : listaEquip) {
+                if (!e.ativo || !e.emUso() || TrilhaProducao.etapa(e.tipo) != etapaLotes) continue;
+                algum = true;
+                String situacao = e.pronto() ? "TEMPO CONCLUÍDO" : e.previstoFim != null ? PainelFabrica.falta(e.previstoFim) : "em andamento";
+                JMenu sub = new JMenu("Lote " + e.loteNumero + " - " + e.produto + "  [" + e.codigo + " · " + situacao + "]");
+                String prox = FabricaRepository.proximoTipo(e.tipo);
+                if (prox != null && etapa != TrilhaProducao.ENVASE) {
+                    sub.add(menuItem("Avançar agora para " + FabricaRepository.nomeTipo(prox).toLowerCase() + " (primeiro tanque livre)", () -> {
+                        if (!e.pronto() && TeclaEsc.confirmar(this, "O tempo da etapa do lote " + e.loteNumero + " ainda não acabou ("
+                                + PainelFabrica.falta(e.previstoFim) + ").\nAvançar mesmo assim?", "Trilha de produção",
+                                JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+                        fabAcao(() -> {
+                            FabricaRepository.Equipamento d = fab.avancar(e.id, usuario, "Trilha: avanço manual");
+                            lblAvanco.setText("Lote " + e.loteNumero + ": " + e.codigo + " → " + d.codigo + " (" + FabricaRepository.nomeTipo(d.tipo) + ")");
+                        });
+                    }));
+                } else {
+                    sub.add(menuItem("Fim da produção → Quarentena", () -> {
+                        try { enviarQuarentena(repo.lote(e.loteId)); } catch (Exception ex) { erro(ex); }
+                    }));
+                }
+                sub.add(menuItem("Transferir para outro tanque (escolher)", () -> transferirDe(e)));
+                sub.add(menuItem("Ver o lote", () -> {
+                    try { detalhesLote(repo.lote(e.loteId)); } catch (Exception ex) { erro(ex); }
+                }));
+                m.add(sub);
+            }
+            if (!algum) {
+                JMenuItem vazio = new JMenuItem(etapa == TrilhaProducao.ENVASE ? "Nenhum lote na maturação" : "Nenhum lote nesta etapa");
+                vazio.setEnabled(false);
+                m.add(vazio);
+            }
+            if (etapa == TrilhaProducao.ENVASE) {
+                m.addSeparator();
+                m.add(menuItem("Abrir a Quarentena (análise e liberação)", () -> irPara(ABA_QUARENTENA)));
+            }
+            m.show(origem, x, y);
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    /** Timer de 30 s: com o parâmetro ligado, passa sozinho para o próximo tanque o lote cujo tempo acabou. */
+    private void avancoAutomatico() {
+        try {
+            Object[] p = repo.parametros().get(ManufaturaRepository.P_AVANCO_AUTO);
+            if (p == null || ((Double) p[0]) < 1) return;
+            List<String> msgs = fab.avancarVencidos(usuario);
+            if (msgs.isEmpty()) return;
+            StringBuilder novos = new StringBuilder();
+            for (String s : msgs) if (avisosMostrados.add(s)) novos.append(s).append('\n');
+            lblAvanco.setText("<html><b>Trilha:</b> " + String.join(" · ", msgs) + "</html>");
+            if (painelFabrica.isShowing()) carregarFabrica();
+            if (novos.length() > 0 && isShowing()) {
+                Toolkit.getDefaultToolkit().beep();
+                JOptionPane.showMessageDialog(this, "Tempo da etapa concluído:\n\n" + novos, "Trilha de produção",
+                        JOptionPane.INFORMATION_MESSAGE);
+            }
+        } catch (Exception ex) {
+            lblAvanco.setText("Avanço automático: " + ex.getMessage());
+        }
     }
 
     private void carregarFabrica() throws Exception {
         listaEquip = fab.listar(false);
         painelFabrica.setEquipamentos(listaEquip);
+        if (trilha != null) {
+            java.util.Set<Integer> noTanque = new java.util.HashSet<>();
+            for (FabricaRepository.Equipamento e : listaEquip) if (e.emUso() && e.loteId != null) noTanque.add(e.loteId);
+            int semTanque = 0;
+            for (Lote l : repo.lotes(ManufaturaRepository.PRODUCAO)) if (!noTanque.contains(l.id)) semTanque++;
+            trilha.atualizar(listaEquip, semTanque, repo.lotes(ManufaturaRepository.QUARENTENA).size());
+        }
         int uso = 0, livre = 0, limp = 0;
         for (FabricaRepository.Equipamento e : listaEquip) {
             if (!e.ativo) continue;
