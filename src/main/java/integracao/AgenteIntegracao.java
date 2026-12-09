@@ -242,6 +242,9 @@ public final class AgenteIntegracao {
                         // 1.19.0: equipamentos controlados (comodato) para o Painel, com o endereço do cliente (so quando mudam)
                         String equip = EquipamentosIntegracao.sincronizar(svc);
                         if (equip != null) s.linhas.add(equip);
+                        // 1.34.0: Manufatura (fabrica de cerveja) para consulta no Painel (so quando muda; so lojas que usam)
+                        String fab = ManufaturaIntegracao.sincronizar(svc);
+                        if (fab != null) s.linhas.add(fab);
                         // 1.33.0: inventario (contagem) feito no Painel de Gestao -> estoque desta loja + saldo de volta no Painel
                         try {
                             s.linhas.addAll(svc.sincronizarInventarios());

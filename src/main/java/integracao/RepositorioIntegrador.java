@@ -559,6 +559,11 @@ public class RepositorioIntegrador {
         chamar("equipamentos/gravar", obj("equipamentos", new ArrayList<Object>(equipamentos)));
     }
 
+    /** 1.34.0: foto da Manufatura (insumos, fichas de custo e lotes) para o Painel - so consulta (servidor 1.17.0). */
+    public void enviarManufatura(Map<String, Object> dados) throws Exception {
+        chamar("manufatura/gravar", obj("dados", dados));
+    }
+
     /** 1.17.0: clientes incluidos/alterados nesta loja (servidor 1.7.0). Devolve quantos foram gravados. */
     public int enviarClientes(List<Map<String, Object>> clientes) throws Exception {
         Object r = chamar("clientes/enviar", obj("clientes", new ArrayList<Object>(clientes)));

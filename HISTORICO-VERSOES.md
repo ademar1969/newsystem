@@ -17,6 +17,7 @@ A cada entrega: suba o número em `Versao.java` (e no `<version>` do `pom.xml`) 
   - **Produtos e fórmulas**: composição por lote e por etapa, rendimento, hora homem, kWh, dias de fermentação, maturação e quarentena e o produto de venda que recebe o estoque.
   - **Ficha de custo** (planilha detalhada, exporta para o Excel): insumos, mão de obra, energia elétrica, aluguel e despesas fixas rateados por litro, custo por litro e por unidade e preço sugerido.
   - **Lotes de fabricação** (baixa dos insumos) → **Quarentena** (custo real) → **Liberar** (entra no estoque do produto de venda, ficha Kardex "Entrada de produção") ou **Reprovar**.
+  - **Consulta no Painel de Gestão (nuvem)**: o Agente de Integração manda insumos, fichas de custo e lotes para o menu **Manufatura** do Painel 1.17.0 (só administrador, só consulta), apenas quando algo muda e só nas lojas que usam a Manufatura.
   - Já vem com a fórmula básica CERVEJA PILSEN (lote de 500 L: malte, lúpulo, fermento e água) e os custos indiretos de exemplo.
 
 ## 1.33.0 — 09/12/2026
