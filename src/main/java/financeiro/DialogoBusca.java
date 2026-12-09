@@ -118,6 +118,16 @@ public class DialogoBusca<T> extends JDialog {
     }
 
     /** 1.34.0: fornecedor do NewSystem (o mesmo cadastro da Entrada de NF-e) por nome, fantasia ou CNPJ. */
+    /** FI04: bem de consumo (BC01). */
+    public static BemConsumo bem(Component pai, String termo) {
+        BemConsumoDAO dao = new BemConsumoDAO();
+        DialogoBusca<BemConsumo> d = new DialogoBusca<>(pai, "Escolher bem de consumo",
+                new String[]{"Código", "Descrição", "Un", "Categoria", "Saldo", "Último custo"}, new int[]{70, 300, 40, 160, 70, 90}, new int[]{4, 5},
+                t -> dao.buscar(t, true), b -> new Object[]{b.codigo, b.descricao, b.unidade, b.categoria, Fmt.qtd(b.saldo), Fmt.moeda(b.ultimoCusto)}, termo);
+        d.setVisible(true);
+        return d.escolhido;
+    }
+
     public static Fornecedor fornecedor(Component pai, String termo) {
         entrada.FornecedorRepository repo = new entrada.FornecedorRepository();
         DialogoBusca<String[]> d = new DialogoBusca<>(pai, "Escolher fornecedor  (CNPJ, nome, parte do nome ou fantasia)",

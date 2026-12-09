@@ -392,8 +392,10 @@ public class TelaMenuPrincipal extends JFrame implements financeiro.TelaPrincipa
         // 1.34.0: modulos financeiros do VendasNFe (contas a pagar e a receber, caixa e relatorios) no banco do NewSystem
         menuFinanceiro.add(item("FI01 - Contas a pagar (lançar, parcelar, pagar, estornar)", null, e -> executar("FI01")));
         menuFinanceiro.add(item("FI02 - Contas a receber (lançar, parcelar, receber, estornar)", null, e -> executar("FI02")));
+        menuFinanceiro.add(item("FI04 - Despesas: ler cupom, nota (PDF) ou XML e lançar a compra de uso e consumo", null, e -> executar("FI04")));
         menuFinanceiro.add(item("FI05 - Bancos e caixa: saldo, lançamentos, transferências e extrato", null, e -> executar("FI05")));
         menuFinanceiro.add(item("FI06 - Aviso de boletos e contas vencendo", null, e -> executar("FI06")));
+        menuFinanceiro.add(item("BC01 - Bens de consumo (material de uso e consumo, saldo e histórico)", null, e -> executar("BC01")));
         menuFinanceiro.addSeparator();
         menuFinanceiro.add(item("Manutenção de Crediário (Ficha do Cliente / Baixas)", null,
                 e -> abrirTelaManutencaoCrediario()));
@@ -1136,6 +1138,10 @@ public class TelaMenuPrincipal extends JFrame implements financeiro.TelaPrincipa
     @Override
     public void executar(String codigo) {
         String cod = codigo == null ? "" : codigo.trim().toUpperCase();
+        if ("FN01".equals(cod)) {
+            abrirEmAba("Fornecedores", cadastro.TelaFornecedores::new);
+            return;
+        }
         if ("FI06".equals(cod)) {
             financeiro.ModuloFinanceiro.avisoVencimentos(this);
             return;

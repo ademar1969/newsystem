@@ -8,6 +8,7 @@ import java.util.Date;
  * 1.34.0 - FINANCEIRO no NewSystem (telas vindas do VendasNFe, gravando no banco do NewSystem).
  *
  *   FI01 Contas a pagar · FI02 Contas a receber · FI03 Fluxo de caixa · FI05 Bancos e caixa
+ *   FI04 Despesas (lê cupom, DANFE em PDF ou XML) · BC01 Bens de consumo
  *   FI06 Aviso de contas vencendo · CT01 Plano de contas e centros de custo · RL06 DRE gerencial
  *
  * Tabelas criadas na primeira abertura: fin_titulo, fin_baixa, fin_categoria, fin_conta, fin_conta_mov,
@@ -19,7 +20,8 @@ public final class ModuloFinanceiro {
 
     /** {código, título da aba} na ordem do menu. */
     public static final String[][] TELAS = {
-            {"FI01", "Contas a pagar"}, {"FI02", "Contas a receber"}, {"FI03", "Fluxo de caixa"},
+            {"FI01", "Contas a pagar"}, {"FI02", "Contas a receber"}, {"FI03", "Fluxo de caixa"}, {"FI04", "Despesas - ler documento"},
+            {"BC01", "Bens de consumo"},
             {"FI05", "Bancos e caixa"}, {"CT01", "Plano de contas"}, {"RL06", "DRE gerencial"}};
 
     /** Título da aba da tela (null = código desconhecido ou não é aba). */
@@ -34,6 +36,8 @@ public final class ModuloFinanceiro {
             case "FI01": return new TelaTitulos(Titulo.PAGAR);
             case "FI02": return new TelaTitulos(Titulo.RECEBER);
             case "FI03": return new TelaFluxoCaixa();
+            case "FI04": return new TelaDespesas();
+            case "BC01": return new TelaBensConsumo();
             case "FI05": return new TelaBancos();
             case "CT01": return new TelaPlanoContas();
             case "RL06": return new TelaDRE();
