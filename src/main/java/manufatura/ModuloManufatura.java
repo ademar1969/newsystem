@@ -53,11 +53,12 @@ public class ModuloManufatura extends JFrame {
     // painel
     private final JLabel lblResumo = new JLabel();
     // insumos
-    private final DefaultTableModel mInsumos = modelo("Código", "Descrição", "Categoria", "Un", "Custo médio (R$)", "Último preço (R$)",
+    private final DefaultTableModel mInsumos = modelo("Código", "Descrição", "Categoria", "Un", "Custo médio (R$)", "Último preço (R$)", "Maior preço (R$)", "Valor digitado (R$)",
             "Estoque", "Mínimo", "Validade", "Grupo / origem", "Fornecedor", "Produto do sistema (notas)", "Ativo");
     private final JTable tInsumos = tabela(mInsumos);
     private List<Insumo> listaInsumos;
     private final JTextField txtFiltroInsumo = new JTextField(20);
+    private final JCheckBox chkInsumoInativos = new JCheckBox("Mostrar inativos");
     private final DefaultTableModel mMovInsumo = modelo("Data", "Insumo", "Tipo", "Quantidade", "Custo un.",
             "Saldo antes", "Saldo depois", "Documento", "Usuário", "Obs");
     // produtos
@@ -71,8 +72,8 @@ public class ModuloManufatura extends JFrame {
     // ficha de custo
     private final JComboBox<Produto> cbFichaProduto = new JComboBox<>();
     private final JTextField txtFichaVolume = new JTextField(8);
-    private final JComboBox<String> cbFichaBase = new JComboBox<>(new String[]{"Padrão (Custos Indiretos)", "Custo médio",
-            "Último preço de compra"});
+    private final JComboBox<String> cbFichaBase = new JComboBox<>(new String[]{"Padrão da ficha da fórmula", "Custo médio",
+            "Último preço de compra", "Maior preço de compra", "Valor digitado no insumo"});
     private final DefaultTableModel mFicha = modelo("Grupo", "Descrição", "Un", "Quantidade", "Valor un. (R$)",
             "Total (R$)", "% do custo");
     private final JTable tFicha = tabela(mFicha);
@@ -151,6 +152,7 @@ public class ModuloManufatura extends JFrame {
         pack();
         setLocationRelativeTo(null);
         setExtendedState(JFrame.MAXIMIZED_BOTH);
+        TeclaEsc.instalar(this, null, this::dispose);   // ESC fecha o módulo
         recarregarAbaAtual();
     }
 
@@ -236,8 +238,26 @@ public class ModuloManufatura extends JFrame {
         barra.add(txtFiltroInsumo);
         txtFiltroInsumo.addActionListener(e -> recarregarAbaAtual());
         barra.add(botao("Pesquisar", this::recarregarAbaAtual));
+        barra.add(chkInsumoInativos);
+        chkInsumoInativos.addActionListener(e -> recarregarAbaAtual());
         barra.add(botao("Novo insumo", () -> editarInsumo(null)));
         barra.add(botao("Alterar", () -> { Insumo i = insumoSelecionado(); if (i != null) editarInsumo(i); }));
+        barra.add(botao("Inativar / reativar", () -> {
+            Insumo i = insumoSelecionado();
+            if (i == null) return;
+            if (TeclaEsc.confirmar(this, (i.ativo ? "Inativar " : "Reativar ") + i.descricao + "?" + (i.ativo
+                    ? "\nInativo não aparece na escolha de insumos nem na entrada por cupom / nota."
+                    + "\nAs fórmulas que já usam continuam funcionando." : ""),
+                    "Insumo", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+            try {
+                i.ativo = !i.ativo;
+                repo.salvarInsumo(i);
+                carregarInsumos();
+            } catch (Exception ex) {
+                erro(ex);
+            }
+        }));
+        barra.add(botao("Fornecedores e compras", () -> { Insumo i = insumoSelecionado(); if (i != null) fornecedoresInsumo(i); }));
         barra.add(new JSeparator(SwingConstants.VERTICAL));
         barra.add(botao("Entrada (compra)", () -> movimentarInsumo("ENTRADA")));
         barra.add(botao("Ajuste +/-", () -> movimentarInsumo("AJUSTE")));
@@ -257,6 +277,7 @@ public class ModuloManufatura extends JFrame {
                 Component comp = super.getTableCellRendererComponent(t, v, s, f, r, c);
                 if (!s && listaInsumos != null && r < listaInsumos.size()) {
                     Insumo i = listaInsumos.get(t.convertRowIndexToModel(r));
+                    if (!i.ativo) { comp.setForeground(Color.GRAY); if (v instanceof Number) setHorizontalAlignment(RIGHT); else setHorizontalAlignment(LEFT); return comp; }
                     comp.setForeground((i.estoqueMinimo > 0 && i.estoque < i.estoqueMinimo) || (i.validade != null && i.validade.before(new Date()))
                             ? new Color(0xB00020) : Color.BLACK);
                     if (c == 1 && !i.perfil.isEmpty()) ((JComponent) comp).setToolTipText(i.perfil);
@@ -272,11 +293,12 @@ public class ModuloManufatura extends JFrame {
     }
 
     private void carregarInsumos() throws Exception {
-        listaInsumos = repo.insumos(txtFiltroInsumo.getText(), false);
+        listaInsumos = repo.insumos(txtFiltroInsumo.getText(), !chkInsumoInativos.isSelected());
         mInsumos.setRowCount(0);
         for (Insumo i : listaInsumos) {
             mInsumos.addRow(new Object[]{i.codigo, i.descricao, i.categoria, i.unidade, n4(i.custoUnitario),
                     i.ultimoCusto > 0 ? n4(i.ultimoCusto) + (i.dataUltimoCusto == null ? "" : "  (" + D.format(i.dataUltimoCusto) + ")") : "",
+                    i.maiorCusto > 0 ? n4(i.maiorCusto) : "", i.custoDigitado > 0 ? n4(i.custoDigitado) : "",
                     n3(i.estoque),
                     n3(i.estoqueMinimo), i.validade == null ? "" : D.format(i.validade) + (i.validade.before(new Date()) ? "  VENCIDO" : ""),
                     i.grupo.isEmpty() ? i.origem : i.grupo + (i.origem.isEmpty() ? "" : " - " + i.origem), i.fornecedor, i.controleProduto == null ? "" : i.controleProduto + " - "
@@ -313,7 +335,8 @@ public class ModuloManufatura extends JFrame {
         JTextField cod = new JTextField(i.codigo, 12), desc = new JTextField(i.descricao, 30), un = new JTextField(i.unidade, 6),
                 custo = new JTextField(n4(i.custoUnitario), 10), min = new JTextField(n3(i.estoqueMinimo), 10),
                 forn = new JTextField(i.fornecedor, 30), origem = new JTextField(i.origem, 20), grupo = new JTextField(i.grupo, 30),
-                perfil = new JTextField(i.perfil, 30), validade = new JTextField(i.validade == null ? "" : D.format(i.validade), 10);
+                perfil = new JTextField(i.perfil, 30), validade = new JTextField(i.validade == null ? "" : D.format(i.validade), 10),
+                digitado = new JTextField(i.custoDigitado > 0 ? n4(i.custoDigitado) : "", 10);
         JComboBox<String> cat = new JComboBox<>(ManufaturaRepository.CATEGORIAS);
         cat.setSelectedItem(i.categoria);
         JCheckBox ativo = new JCheckBox("Ativo", i.ativo);
@@ -339,14 +362,14 @@ public class ModuloManufatura extends JFrame {
         sist.add(desligar);
         JTextField fator = new JTextField(n4(i.fatorNota), 8);
         JPanel f = formulario(new String[]{"Código", "Descrição", "Categoria", "Unidade (KG, G, L, M3, UN)",
-                        "Custo unitário (R$)", "Estoque mínimo", "Fornecedor", "Grupo (região / fornecedor)", "País de origem",
+                        "Custo unitário (R$)", "Valor digitado para a ficha de custo (R$, opcional)" + (i.obsCusto.isEmpty() ? "" : " - " + i.obsCusto), "Estoque mínimo", "Fornecedor principal", "Grupo (região / fornecedor)", "País de origem",
                         "Perfil (aroma / sabor)", "Validade (dd/mm/aaaa)",
                         "Produto do sistema (chega pelas notas de entrada)",
                         "Fator: quanto do insumo vem em 1 unidade do produto (saco 25 KG = 25)", ""},
-                new JComponent[]{cod, desc, cat, un, custo, min, forn, grupo, origem, perfil, validade, sist, fator, ativo});
+                new JComponent[]{cod, desc, cat, un, custo, digitado, min, forn, grupo, origem, perfil, validade, sist, fator, ativo});
         if (atual == null) f.add(new JLabel("<html><i>O estoque começa em zero: use \"Importar das notas de entrada\" "
                 + "ou Entrada (compra) depois de gravar.</i></html>"));
-        if (JOptionPane.showConfirmDialog(this, f, atual == null ? "Novo insumo" : "Alterar insumo",
+        if (TeclaEsc.confirmar(this, f, atual == null ? "Novo insumo" : "Alterar insumo",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
         try {
             i.codigo = cod.getText();
@@ -360,6 +383,7 @@ public class ModuloManufatura extends JFrame {
             i.origem = origem.getText();
             i.perfil = perfil.getText();
             i.validade = data(validade.getText());
+            i.custoDigitado = digitado.getText().trim().isEmpty() ? 0 : num(digitado.getText());
             i.ativo = ativo.isSelected();
             i.controleProduto = controle[0];
             i.fatorNota = num(fator.getText());
@@ -406,7 +430,7 @@ public class ModuloManufatura extends JFrame {
                     + "produto (ficha Kardex: Transferido para a Manufatura). Cada item só é importado uma vez.</html>"),
                     BorderLayout.NORTH);
             p.add(sp, BorderLayout.CENTER);
-            if (JOptionPane.showConfirmDialog(this, p, "Importar das notas de entrada", JOptionPane.OK_CANCEL_OPTION,
+            if (TeclaEsc.confirmar(this, p, "Importar das notas de entrada", JOptionPane.OK_CANCEL_OPTION,
                     JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
             if (t.isEditing()) t.getCellEditor().stopCellEditing();
             List<ManufaturaRepository.ItemNota> escolhidos = new java.util.ArrayList<>();
@@ -447,7 +471,7 @@ public class ModuloManufatura extends JFrame {
                 new JComponent[]{cb, qtd, doc, obs});
         String titulo = "ENTRADA".equals(tipo) ? "Entrada de insumo (compra)" : "INVENTARIO".equals(tipo)
                 ? "Inventário de insumo" : "Ajuste de estoque de insumo";
-        if (JOptionPane.showConfirmDialog(this, f, titulo, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
+        if (TeclaEsc.confirmar(this, f, titulo, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
                 != JOptionPane.OK_OPTION) return;
         try {
             Insumo i = (Insumo) cb.getSelectedItem();
@@ -472,8 +496,22 @@ public class ModuloManufatura extends JFrame {
         lstProdutos.addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) carregarFormula(); });
         JPanel esq = new JPanel(new BorderLayout(0, 6));
         esq.add(new JScrollPane(lstProdutos), BorderLayout.CENTER);
-        JPanel be = new JPanel(new GridLayout(3, 1, 4, 4));
+        JPanel be = new JPanel(new GridLayout(4, 1, 4, 4));
         be.add(botao("Nova fórmula a partir desta (ex.: outro lúpulo)", this::duplicarProduto));
+        be.add(botao("Inativar / reativar fórmula", () -> {
+            Produto p = lstProdutos.getSelectedValue();
+            if (p == null) return;
+            if (TeclaEsc.confirmar(this, (p.ativo ? "Inativar " : "Reativar ") + p.descricao + "?"
+                    + (p.ativo ? "\nInativa não aparece para abrir lotes nem na ficha de custo." : ""), "Fórmula", JOptionPane.YES_NO_OPTION)
+                    != JOptionPane.YES_OPTION) return;
+            try {
+                p.ativo = !p.ativo;
+                repo.salvarProduto(p);
+                carregarProdutos();
+            } catch (Exception ex) {
+                erro(ex);
+            }
+        }));
         be.add(botao("Novo produto fabricado", () -> editarProduto(null)));
         be.add(botao("Alterar dados do produto", () -> { Produto p = lstProdutos.getSelectedValue(); if (p != null) editarProduto(p); }));
         esq.add(be, BorderLayout.SOUTH);
@@ -566,19 +604,31 @@ public class ModuloManufatura extends JFrame {
         venda.add(lblVenda);
         venda.add(escolher);
         venda.add(limpar);
+        JComboBox<Object> cbModelo = new JComboBox<>();
+        cbModelo.addItem("Custos Indiretos (padrão)");
+        try {
+            for (FichaModeloRepository.Modelo m : new FichaModeloRepository().listar(false)) {
+                if (m.ativo || (p.fichaModeloId != null && m.id == p.fichaModeloId)) cbModelo.addItem(m);
+                if (p.fichaModeloId != null && m.id == p.fichaModeloId) cbModelo.setSelectedItem(m);
+            }
+        } catch (Exception ex) {
+            erro(ex);
+        }
         JCheckBox ativo = new JCheckBox("Ativo", p.ativo);
         JPanel f = formulario(new String[]{"Código", "Descrição", "Estilo", "Sigla para o número do lote (ex.: PIL, LAG, CIT)", "Volume do lote padrão (L)",
                         "Litros por unidade de venda (ex.: barril 30 L = 30)", "Rendimento (% do volume que vira produto)",
                         "Horas homem por lote", "Energia por lote (kWh)", "Dias de fermentação", "Dias de maturação",
-                        "Dias de quarentena", "Validade da cerveja (dias após o envase)", "Produto de venda (recebe o estoque)", "Observação", ""},
-                new JComponent[]{cod, desc, estilo, sigla, vol, lpu, rend, hh, kwh, dFer, dMat, dQua, dVal, venda, obs, ativo});
-        if (JOptionPane.showConfirmDialog(this, f, atual == null ? "Novo produto fabricado" : "Alterar produto fabricado",
+                        "Dias de quarentena", "Validade da cerveja (dias após o envase)", "Ficha de custo usada", "Produto de venda (recebe o estoque)", "Observação", ""},
+                new JComponent[]{cod, desc, estilo, sigla, vol, lpu, rend, hh, kwh, dFer, dMat, dQua, dVal, cbModelo, venda, obs, ativo});
+        if (TeclaEsc.confirmar(this, f, atual == null ? "Novo produto fabricado" : "Alterar produto fabricado",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
         try {
             p.codigo = cod.getText();
             p.descricao = desc.getText();
             p.estilo = estilo.getText();
             p.sigla = sigla.getText();
+            p.fichaModeloId = cbModelo.getSelectedItem() instanceof FichaModeloRepository.Modelo
+                    ? ((FichaModeloRepository.Modelo) cbModelo.getSelectedItem()).id : null;
             p.volumeLote = num(vol.getText());
             p.litrosPorUnidade = num(lpu.getText());
             p.rendimentoPct = num(rend.getText());
@@ -616,7 +666,7 @@ public class ModuloManufatura extends JFrame {
             lista.setSelectedIndex(0);
             JScrollPane sp = new JScrollPane(lista);
             sp.setPreferredSize(new Dimension(560, 300));
-            if (JOptionPane.showConfirmDialog(this, sp, "Escolha o produto de venda", JOptionPane.OK_CANCEL_OPTION,
+            if (TeclaEsc.confirmar(this, sp, "Escolha o produto de venda", JOptionPane.OK_CANCEL_OPTION,
                     JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return null;
             return lista.getSelectedValue();
         } catch (Exception ex) {
@@ -638,7 +688,7 @@ public class ModuloManufatura extends JFrame {
             JTextField qtd = new JTextField(10);
             JPanel f = formulario(new String[]{"Insumo", "Etapa", "Quantidade por lote de " + n3(p.volumeLote) + " L"},
                     new JComponent[]{cb, etapa, qtd});
-            if (JOptionPane.showConfirmDialog(this, f, "Adicionar insumo à fórmula", JOptionPane.OK_CANCEL_OPTION,
+            if (TeclaEsc.confirmar(this, f, "Adicionar insumo à fórmula", JOptionPane.OK_CANCEL_OPTION,
                     JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
             Insumo i = (Insumo) cb.getSelectedItem();
             if (i == null) throw new Exception("Cadastre o insumo primeiro.");
@@ -664,7 +714,7 @@ public class ModuloManufatura extends JFrame {
         JComboBox<String> etapa = new JComboBox<>(ManufaturaRepository.ETAPAS);
         etapa.setSelectedItem(it.etapa);
         JTextField qtd = new JTextField(n4(it.quantidade), 10);
-        if (JOptionPane.showConfirmDialog(this, formulario(new String[]{"Insumo", "Etapa", "Quantidade por lote"},
+        if (TeclaEsc.confirmar(this, formulario(new String[]{"Insumo", "Etapa", "Quantidade por lote"},
                         new JComponent[]{new JLabel(it.insumo + " (" + it.unidade + ")"), etapa, qtd}),
                 "Alterar item da fórmula", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
         try {
@@ -678,7 +728,7 @@ public class ModuloManufatura extends JFrame {
     private void excluirItemFormula() {
         ItemFormula it = itemFormulaSelecionado();
         if (it == null) return;
-        if (JOptionPane.showConfirmDialog(this, "Retirar " + it.insumo + " da fórmula?", "Fórmula",
+        if (TeclaEsc.confirmar(this, "Retirar " + it.insumo + " da fórmula?", "Fórmula",
                 JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
         try {
             repo.excluirItemFormula(it.id);
@@ -703,6 +753,7 @@ public class ModuloManufatura extends JFrame {
         cbFichaBase.addActionListener(e -> calcularFicha());
         barra.add(botao("Calcular", this::calcularFicha));
         barra.add(botao("Exportar planilha (Excel)", this::exportarFicha));
+        barra.add(botao("Fichas de custo (modelos)...", this::modelosFicha));
         cbFichaProduto.addActionListener(e -> { txtFichaVolume.setText(""); calcularFicha(); });
         txtFichaVolume.addActionListener(e -> calcularFicha());
         DefaultTableCellRenderer dir = new DefaultTableCellRenderer();
@@ -755,8 +806,8 @@ public class ModuloManufatura extends JFrame {
         }
         try {
             double vol = txtFichaVolume.getText().trim().isEmpty() ? 0 : num(txtFichaVolume.getText());
-            Boolean base = cbFichaBase.getSelectedIndex() == 0 ? null : cbFichaBase.getSelectedIndex() == 2;
-            FichaCusto f = repo.fichaCusto(p.id, vol, base);
+            Integer base = cbFichaBase.getSelectedIndex() == 0 ? null : cbFichaBase.getSelectedIndex() - 1;
+            FichaCusto f = repo.fichaCustoBase(p.id, vol, base);
             fichaAtual = f;
             String grupo = null;
             for (LinhaCusto l : f.linhas) {
@@ -771,7 +822,8 @@ public class ModuloManufatura extends JFrame {
             mFicha.addRow(new Object[]{"", "Aluguel", "", "", "", n2(f.aluguel), pct(f.aluguel, f.total)});
             mFicha.addRow(new Object[]{"", "Despesas fixas", "", "", "", n2(f.fixos), pct(f.fixos, f.total)});
             mFicha.addRow(new Object[]{"TOTAL", "Custo total do lote", "", "", "", n2(f.total), "100,00%"});
-            lblFichaTotais.setText("<html>Insumos pelo <b>" + (f.ultimoPreco ? "último preço de compra" : "custo médio")
+            lblFichaTotais.setText("<html>Ficha: <b>" + (f.modelo.isEmpty() ? "Custos Indiretos (padrão)" : f.modelo)
+                    + "</b> &nbsp;·&nbsp; Insumos pelo <b>" + ManufaturaRepository.NOMES_BASE[f.base].toLowerCase()
                     + "</b> &nbsp;·&nbsp; Lote de <b>" + n3(f.volumeLote) + " L</b> · rendimento " + n2(p.rendimentoPct)
                     + "% = <b>" + n3(f.litrosProduzidos) + " L</b> produzidos = <b>" + n3(f.unidades) + "</b> unidades de "
                     + n3(p.litrosPorUnidade) + " L<br>Custo total: <b>R$ " + n2(f.total) + "</b> &nbsp;·&nbsp; Custo por litro: "
@@ -884,7 +936,7 @@ public class ModuloManufatura extends JFrame {
                             "Observação (tanque, receita...)"},
                     new JComponent[]{cb, numero, vol, obs});
             f.add(new JLabel("<html><i>Ao gravar, os insumos da fórmula saem do estoque (proporcional ao volume).</i></html>"));
-            if (JOptionPane.showConfirmDialog(this, f, "Novo lote de fabricação", JOptionPane.OK_CANCEL_OPTION,
+            if (TeclaEsc.confirmar(this, f, "Novo lote de fabricação", JOptionPane.OK_CANCEL_OPTION,
                     JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
             Produto p = (Produto) cb.getSelectedItem();
             double v = num(vol.getText());
@@ -892,7 +944,7 @@ public class ModuloManufatura extends JFrame {
             try {
                 l = repo.criarLote(p.id, v, numero.getText(), usuario, obs.getText(), false);
             } catch (ManufaturaRepository.FaltaInsumoException fe) {
-                if (JOptionPane.showConfirmDialog(this, fe.getMessage() + "\n\nProduzir mesmo assim? (o estoque desses "
+                if (TeclaEsc.confirmar(this, fe.getMessage() + "\n\nProduzir mesmo assim? (o estoque desses "
                         + "insumos fica negativo até lançar a entrada)", "Insumos insuficientes", JOptionPane.YES_NO_OPTION,
                         JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) return;
                 l = repo.criarLote(p.id, v, numero.getText(), usuario, obs.getText(), true);
@@ -922,7 +974,7 @@ public class ModuloManufatura extends JFrame {
                     new JComponent[]{new JLabel(l.numero + " - " + l.produto), vol, hh, kwh});
             f.add(new JLabel("<html><i>O custo real do lote é calculado agora. Quarentena de " + p.diasQuarentena
                     + " dias.</i></html>"));
-            if (JOptionPane.showConfirmDialog(this, f, "Fim da produção → Quarentena", JOptionPane.OK_CANCEL_OPTION,
+            if (TeclaEsc.confirmar(this, f, "Fim da produção → Quarentena", JOptionPane.OK_CANCEL_OPTION,
                     JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
             Lote r = repo.enviarQuarentena(l.id, num(vol.getText()), num(hh.getText()), num(kwh.getText()), usuario);
             carregarLotes();
@@ -1049,7 +1101,7 @@ public class ModuloManufatura extends JFrame {
             JPanel f = formulario(new String[]{"Lote", "Validade", "Vai para o estoque de venda", "", "", "", "Análise / observação", ""},
                     new JComponent[]{new JLabel(l.numero + " - " + l.produto), new JLabel(l.dataValidade == null ? "(sem validade)"
                             : D.format(l.dataValidade)), lblDest, bts, lembrar, new JLabel(aviso), obs, etiquetas});
-            if (JOptionPane.showConfirmDialog(this, f, "Liberar lote da quarentena", JOptionPane.OK_CANCEL_OPTION,
+            if (TeclaEsc.confirmar(this, f, "Liberar lote da quarentena", JOptionPane.OK_CANCEL_OPTION,
                     JOptionPane.QUESTION_MESSAGE) != JOptionPane.OK_OPTION) return;
             Lote r = repo.liberarLote(l.id, destino[0] == null ? 0 : destino[0], usuario, administrador, obs.getText());
             if (lembrar.isSelected() && destino[0] != null) {
@@ -1076,7 +1128,7 @@ public class ModuloManufatura extends JFrame {
             JTextField qtd = new JTextField(String.valueOf(sug), 6), emp = new JTextField(30),
                     nome = new JTextField(l.produto, 34), cont = new JTextField(n3(p.litrosPorUnidade) + " L", 10);
             JTextField val = new JTextField(l.dataValidade == null ? "" : D.format(l.dataValidade), 10);
-            if (JOptionPane.showConfirmDialog(this, formulario(new String[]{"Lote", "Formato", "Quantidade de etiquetas",
+            if (TeclaEsc.confirmar(this, formulario(new String[]{"Lote", "Formato", "Quantidade de etiquetas",
                                     "Nome na etiqueta", "Conteúdo (ex.: 30 L, 600 ML)", "Validade (dd/mm/aaaa)", "Empresa / fábrica (opcional)"},
                             new JComponent[]{new JLabel(l.numero + " (" + l.status + ")"), fmt, qtd, nome, cont, val, emp}),
                     "Etiquetas do lote", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
@@ -1129,11 +1181,17 @@ public class ModuloManufatura extends JFrame {
         JPanel c = new JPanel(new BorderLayout());
         c.add(rolagem(t, "Custos indiretos (clique no valor para alterar)"), BorderLayout.CENTER);
         c.add(ajuda, BorderLayout.SOUTH);
-        return comBarra(barra, c);
+        JTabbedPane sub = new JTabbedPane();
+        sub.addTab("Parâmetros", comBarra(barra, c));
+        sub.addTab("Contas de consumo (energia, água, gás, aluguel...)", criarContas());
+        sub.addTab("Planilha da hora homem", criarHoraHomem());
+        return sub;
     }
 
     private void carregarParametros() throws Exception {
         mParam.setRowCount(0);
+        carregarContas();
+        carregarPessoas();
         for (Map.Entry<String, Object[]> e : repo.parametros().entrySet()) {
             mParam.addRow(new Object[]{e.getValue()[1], n4((Double) e.getValue()[0]), e.getKey()});
         }
@@ -1199,7 +1257,7 @@ public class ModuloManufatura extends JFrame {
                 m.add(menuItem("Transferir lote para outro equipamento", () -> transferirDe(e)));
                 m.add(menuItem(FabricaRepository.CALDEIRA.equals(e.tipo) ? "Fim da batelada (esvaziar → limpeza)"
                         : "Esvaziar (envase / fim da etapa → limpeza)", () -> {
-                    if (JOptionPane.showConfirmDialog(this, "Esvaziar " + e.codigo + " (lote " + e.loteNumero + ")?\nO equipamento vai para LIMPEZA.",
+                    if (TeclaEsc.confirmar(this, "Esvaziar " + e.codigo + " (lote " + e.loteNumero + ")?\nO equipamento vai para LIMPEZA.",
                             "Fábrica", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION)
                         fabAcao(() -> fab.esvaziar(e.id, usuario, pedirObs("Observação (opcional)")));
                 }));
@@ -1263,7 +1321,7 @@ public class ModuloManufatura extends JFrame {
             JTextField vol = new JTextField(n3(Math.min(lotes.get(0).volumePrevisto, e.capacidade)), 8);
             cb.addActionListener(ev -> vol.setText(n3(Math.min(lotes.get(cb.getSelectedIndex()).volumePrevisto, e.capacidade))));
             JTextField obs = new JTextField(25);
-            if (JOptionPane.showConfirmDialog(this, formulario(new String[]{"Equipamento", "Lote em produção", "Volume (L)", "Observação"},
+            if (TeclaEsc.confirmar(this, formulario(new String[]{"Equipamento", "Lote em produção", "Volume (L)", "Observação"},
                             new JComponent[]{new JLabel(e.toString()), cb, vol, obs}),
                     FabricaRepository.CALDEIRA.equals(e.tipo) ? "Iniciar batelada" : "Colocar lote", JOptionPane.OK_CANCEL_OPTION,
                     JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
@@ -1291,7 +1349,7 @@ public class ModuloManufatura extends JFrame {
         JComboBox<FabricaRepository.Equipamento> cb = new JComboBox<>(livres.toArray(new FabricaRepository.Equipamento[0]));
         cb.setSelectedIndex(sugerido);
         JTextField vol = new JTextField(n3(origem.volume), 8), obs = new JTextField(25);
-        if (JOptionPane.showConfirmDialog(this, formulario(new String[]{"De", "Lote", "Para", "Volume transferido (L)", "Observação"},
+        if (TeclaEsc.confirmar(this, formulario(new String[]{"De", "Lote", "Para", "Volume transferido (L)", "Observação"},
                         new JComponent[]{new JLabel(origem.toString()), new JLabel(origem.loteNumero + " - " + origem.produto), cb, vol, obs}),
                 "Transferir lote", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
         FabricaRepository.Equipamento d = (FabricaRepository.Equipamento) cb.getSelectedItem();
@@ -1310,7 +1368,7 @@ public class ModuloManufatura extends JFrame {
         for (FabricaRepository.Equipamento x : ocupados) cb.addItem(x.codigo + " - lote " + x.loteNumero + " (" + x.produto + ", " + n3(x.volume) + " L)");
         JTextField vol = new JTextField(n3(Math.min(ocupados.get(0).volume, destino.capacidade)), 8), obs = new JTextField(25);
         cb.addActionListener(ev -> vol.setText(n3(Math.min(ocupados.get(cb.getSelectedIndex()).volume, destino.capacidade))));
-        if (JOptionPane.showConfirmDialog(this, formulario(new String[]{"Para", "Vem de", "Volume (L)", "Observação"},
+        if (TeclaEsc.confirmar(this, formulario(new String[]{"Para", "Vem de", "Volume (L)", "Observação"},
                         new JComponent[]{new JLabel(destino.toString()), cb, vol, obs}),
                 "Receber lote", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
         FabricaRepository.Equipamento o = ocupados.get(cb.getSelectedIndex());
@@ -1324,7 +1382,7 @@ public class ModuloManufatura extends JFrame {
         JComboBox<String> tipo = new JComboBox<>(FabricaRepository.TIPOS);
         tipo.setSelectedItem(e.tipo);
         JCheckBox ativo = new JCheckBox("Ativo (aparece no desenho)", e.ativo);
-        if (JOptionPane.showConfirmDialog(this, formulario(new String[]{"Código (ex.: FT-04)", "Nome", "Tipo / etapa", "Capacidade (L)",
+        if (TeclaEsc.confirmar(this, formulario(new String[]{"Código (ex.: FT-04)", "Nome", "Tipo / etapa", "Capacidade (L)",
                                 "Ordem na coluna", "Observação", ""},
                         new JComponent[]{cod, nome, tipo, cap, ordem, obs, ativo}),
                 atual == null ? "Novo equipamento" : "Alterar equipamento", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
@@ -1373,7 +1431,7 @@ public class ModuloManufatura extends JFrame {
             }
             JComboBox<String> cb = new JComboBox<>();
             for (Lote l : lotes) cb.addItem(l.numero + " - " + l.produto + " (" + l.status + ")");
-            if (JOptionPane.showConfirmDialog(this, cb, "Histórico do lote nos equipamentos", JOptionPane.OK_CANCEL_OPTION,
+            if (TeclaEsc.confirmar(this, cb, "Histórico do lote nos equipamentos", JOptionPane.OK_CANCEL_OPTION,
                     JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
             Lote l = lotes.get(cb.getSelectedIndex());
             mostrarHistorico("Lote " + l.numero + " nos equipamentos", 0, l.id);
@@ -1435,7 +1493,7 @@ public class ModuloManufatura extends JFrame {
         Insumo i = insumoSelecionado();
         if (i == null) return;
         JTextField qtd = new JTextField(10), motivo = new JTextField(30);
-        if (JOptionPane.showConfirmDialog(this, formulario(new String[]{"Insumo", "Estoque atual", "Quantidade descartada (" + i.unidade + ")",
+        if (TeclaEsc.confirmar(this, formulario(new String[]{"Insumo", "Estoque atual", "Quantidade descartada (" + i.unidade + ")",
                         "Motivo (vencido, avariado, contaminado...)"},
                 new JComponent[]{new JLabel(i.descricao), new JLabel(n3(i.estoque) + " " + i.unidade
                         + (i.validade == null ? "" : "  ·  validade " + D.format(i.validade))), qtd, motivo}),
@@ -1463,7 +1521,7 @@ public class ModuloManufatura extends JFrame {
                 new JComponent[]{new JLabel(l.numero + " - " + l.produto + " (" + l.status + ")"), new JLabel(n3(vol) + " L"), litros, motivo});
         f.add(new JLabel("<html><i>" + (quar ? "O custo do lote fica nos litros que sobram (custo por litro sobe)."
                 : "O custo dos insumos já consumidos vira perda.") + " Descartando tudo, o lote fica REPROVADO.</i></html>"));
-        if (JOptionPane.showConfirmDialog(this, f, "Descarte de cerveja", JOptionPane.OK_CANCEL_OPTION,
+        if (TeclaEsc.confirmar(this, f, "Descarte de cerveja", JOptionPane.OK_CANCEL_OPTION,
                 JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) return;
         try {
             Lote r = prodRepo.descartarLote(l.id, num(litros.getText()), motivo.getText(), usuario, administrador);
@@ -1485,7 +1543,7 @@ public class ModuloManufatura extends JFrame {
         JTextField desc = new JTextField(p.descricao + " - LUPULO ", 34), cod = new JTextField(12);
         JPanel f = formulario(new String[]{"Base", "Nome da nova fórmula", "Código"}, new JComponent[]{new JLabel(p.descricao), desc, cod});
         f.add(new JLabel("<html><i>Copia os dados e todos os insumos. Depois troque o lúpulo (ou o que mudar) na fórmula nova.</i></html>"));
-        if (JOptionPane.showConfirmDialog(this, f, "Nova fórmula a partir desta", JOptionPane.OK_CANCEL_OPTION,
+        if (TeclaEsc.confirmar(this, f, "Nova fórmula a partir desta", JOptionPane.OK_CANCEL_OPTION,
                 JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
         try {
             int novo = repo.duplicarProduto(p.id, desc.getText(), cod.getText());
@@ -1585,6 +1643,317 @@ public class ModuloManufatura extends JFrame {
             w.write("\r\n");
         }
         w.write("\r\n");
+    }
+
+    // =====================================================================
+    // FORNECEDORES DO INSUMO, MODELOS DE FICHA, CONTAS DE CONSUMO E HORA HOMEM
+    // =====================================================================
+    private final CustosRepository custos = new CustosRepository();
+    private final FichaModeloRepository modelos = new FichaModeloRepository();
+    private final DefaultTableModel mContas = modelo("Mês", "Tipo", "Fornecedor", "Documento", "Valor (R$)", "Consumo", "R$ por kWh", "Vencimento", "Obs");
+    private List<CustosRepository.Conta> listaContas;
+    private final JTable tContas = tabela(mContas);
+    private final JLabel lblContas = new JLabel(" ");
+    private final DefaultTableModel mPessoas = modelo("Nome", "Função", "Salário (R$)", "Encargos (%)", "Benefícios (R$)", "Horas/mês",
+            "Custo mensal (R$)", "Custo da hora (R$)", "Ativo");
+    private List<CustosRepository.Pessoa> listaPessoas;
+    private final JTable tPessoas = tabela(mPessoas);
+    private final JLabel lblPessoas = new JLabel(" ");
+    private static final SimpleDateFormat MES = new SimpleDateFormat("MM/yyyy");
+
+    private void fornecedoresInsumo(Insumo i) {
+        try {
+            DefaultTableModel mf = modelo("Fornecedor", "CNPJ", "Compras", "Última compra", "Último preço (R$)", "Menor (R$)", "Maior (R$)", "Médio (R$)");
+            for (Object[] o : repo.fornecedoresDoInsumo(i.id)) {
+                mf.addRow(new Object[]{o[0], o[1], o[2], dh((Date) o[3]), n4((Double) o[4]), n4((Double) o[5]), n4((Double) o[6]), n4((Double) o[7])});
+            }
+            DefaultTableModel mc = modelo("Data", "Fornecedor", "Documento", "Quantidade", "Preço (R$)", "Origem", "Usuário");
+            for (Object[] o : repo.comprasDoInsumo(i.id)) {
+                mc.addRow(new Object[]{dh((Date) o[0]), o[1], o[2], n3((Double) o[3]), n4((Double) o[4]), o[5], o[6]});
+            }
+            JPanel p = new JPanel(new GridLayout(2, 1, 0, 8));
+            p.add(rolagem(tabela(mf), "Fornecedores de " + i.descricao + " (fornecedor principal: "
+                    + (i.fornecedor.isEmpty() ? "não informado" : i.fornecedor) + ")"));
+            p.add(rolagem(tabela(mc), "Compras (entrada manual, notas de entrada, cupom / XML / PDF)"));
+            p.setPreferredSize(new Dimension(1000, 520));
+            JOptionPane.showMessageDialog(this, p, "Fornecedores e compras - " + i.descricao, JOptionPane.PLAIN_MESSAGE);
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    private void modelosFicha() {
+        try {
+            List<FichaModeloRepository.Modelo> l = modelos.listar(false);
+            DefaultTableModel m = modelo("Ficha", "Base dos insumos", "Hora homem", "kWh", "Aluguel", "Fixos", "Produção/mês (L)", "Margem %", "Situação");
+            for (FichaModeloRepository.Modelo x : l) {
+                m.addRow(new Object[]{x.nome, x.base < 0 ? "Padrão" : ManufaturaRepository.NOMES_BASE[x.base], n2(x.horaHomem), n4(x.kwh),
+                        n2(x.aluguel), n2(x.fixos), n3(x.producaoMensal), n2(x.margem), x.ativo ? "Ativa" : "Inativa"});
+            }
+            JTable t = tabela(m);
+            JScrollPane sp = new JScrollPane(t);
+            sp.setPreferredSize(new Dimension(980, 300));
+            JPanel p = new JPanel(new BorderLayout(0, 6));
+            p.add(new JLabel("<html>Cada fórmula escolhe a sua ficha em <b>Produtos e Fórmulas → Alterar dados do produto</b>."
+                    + " Sem ficha, a fórmula usa os Custos Indiretos.</html>"), BorderLayout.NORTH);
+            p.add(sp, BorderLayout.CENTER);
+            Object[] op = {"Nova ficha", "Alterar", "Copiar", "Inativar / reativar", "Excluir", "Fechar"};
+            int r = JOptionPane.showOptionDialog(this, p, "Fichas de custo (modelos)", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE,
+                    null, op, op[5]);
+            if (r < 0 || r == 5) return;
+            FichaModeloRepository.Modelo sel = t.getSelectedRow() >= 0 ? l.get(t.convertRowIndexToModel(t.getSelectedRow())) : null;
+            if (r != 0 && sel == null) {
+                aviso("Selecione uma ficha na lista.");
+                modelosFicha();
+                return;
+            }
+            switch (r) {
+                case 0: editarModelo(modelos.novoComPadrao()); break;
+                case 1: editarModelo(sel); break;
+                case 2:
+                    sel.id = 0;
+                    sel.nome = sel.nome + " (CÓPIA)";
+                    sel.ativo = true;
+                    editarModelo(sel);
+                    break;
+                case 3:
+                    sel.ativo = !sel.ativo;
+                    modelos.salvar(sel);
+                    break;
+                case 4:
+                    if (TeclaEsc.confirmar(this, "Excluir a ficha " + sel.nome + "?", "Excluir ficha", JOptionPane.YES_NO_OPTION)
+                            == JOptionPane.YES_OPTION) modelos.excluir(sel.id);
+                    break;
+                default: break;
+            }
+            calcularFicha();
+            modelosFicha();
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    private void editarModelo(FichaModeloRepository.Modelo x) throws Exception {
+        JTextField nome = new JTextField(x.nome, 28), hh = new JTextField(n4(x.horaHomem), 10), kwh = new JTextField(n4(x.kwh), 10),
+                alu = new JTextField(n2(x.aluguel), 10), fix = new JTextField(n2(x.fixos), 10), prod = new JTextField(n3(x.producaoMensal), 10),
+                marg = new JTextField(n2(x.margem), 8), obs = new JTextField(x.obs, 30);
+        JComboBox<String> base = new JComboBox<>();
+        base.addItem("Padrão (Custos Indiretos)");
+        for (String s : ManufaturaRepository.NOMES_BASE) base.addItem(s);
+        base.setSelectedIndex(x.base + 1);
+        JCheckBox ativo = new JCheckBox("Ativa", x.ativo);
+        if (TeclaEsc.confirmar(this, formulario(new String[]{"Nome (ex.: FICHA LAGER)", "Base do preço dos insumos", "Valor da hora homem (R$)",
+                        "Valor do kWh (R$)", "Aluguel mensal (R$)", "Despesas fixas mensais (R$)", "Produção mensal para o rateio (L)",
+                        "Margem para o preço sugerido (%)", "Observação", ""},
+                new JComponent[]{nome, base, hh, kwh, alu, fix, prod, marg, obs, ativo}),
+                x.id == 0 ? "Nova ficha de custo" : "Alterar ficha de custo", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
+                != JOptionPane.OK_OPTION) return;
+        x.nome = nome.getText();
+        x.base = base.getSelectedIndex() - 1;
+        x.horaHomem = num(hh.getText());
+        x.kwh = num(kwh.getText());
+        x.aluguel = num(alu.getText());
+        x.fixos = num(fix.getText());
+        x.producaoMensal = num(prod.getText());
+        x.margem = num(marg.getText());
+        x.obs = obs.getText();
+        x.ativo = ativo.isSelected();
+        modelos.salvar(x);
+    }
+
+    // ------------------------------------------------------------------ contas de consumo
+    private JComponent criarContas() {
+        JPanel barra = barra();
+        barra.add(botao("Ler conta (PDF ou XML)...", () -> editarConta(null, true)));
+        barra.add(botao("Digitar conta", () -> editarConta(null, false)));
+        barra.add(botao("Alterar", () -> { CustosRepository.Conta x = contaSelecionada(); if (x != null) editarConta(x, false); }));
+        barra.add(botao("Excluir", () -> {
+            CustosRepository.Conta x = contaSelecionada();
+            if (x == null) return;
+            if (TeclaEsc.confirmar(this, "Excluir a conta " + x.tipo + " de " + MES.format(x.referencia) + "?", "Excluir",
+                    JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+            try { custos.excluirConta(x.id); carregarContas(); } catch (Exception ex) { erro(ex); }
+        }));
+        barra.add(botao("Aplicar a média aos Custos Indiretos", this::aplicarMediaContas));
+        lblContas.setBorder(new EmptyBorder(6, 10, 6, 10));
+        JPanel c = new JPanel(new BorderLayout());
+        c.add(rolagem(tContas, "Contas dos últimos 12 meses"), BorderLayout.CENTER);
+        c.add(lblContas, BorderLayout.SOUTH);
+        return comBarra(barra, c);
+    }
+
+    private CustosRepository.Conta contaSelecionada() {
+        int r = tContas.getSelectedRow();
+        if (r < 0) {
+            aviso("Selecione uma conta na lista.");
+            return null;
+        }
+        return listaContas.get(tContas.convertRowIndexToModel(r));
+    }
+
+    private void carregarContas() throws Exception {
+        listaContas = custos.contas(12);
+        mContas.setRowCount(0);
+        for (CustosRepository.Conta x : listaContas) {
+            mContas.addRow(new Object[]{MES.format(x.referencia), x.tipo, x.fornecedor, x.documento, n2(x.valor),
+                    x.consumo > 0 ? n3(x.consumo) + ("ENERGIA".equals(x.tipo) ? " kWh" : " m3") : "",
+                    "ENERGIA".equals(x.tipo) && x.consumo > 0 ? n4(x.valor / x.consumo) : "",
+                    x.vencimento == null ? "" : D.format(x.vencimento), x.obs});
+        }
+        double[] md = custos.medias(3);
+        lblContas.setText("<html>Média dos últimos 3 meses fechados (" + (int) md[4] + " mês(es) com conta): energia <b>R$ " + n2(md[3])
+                + "</b>/mês" + (md[0] > 0 ? " = <b>R$ " + n4(md[0]) + " por kWh</b>" : " (informe os kWh para calcular o valor do kWh)")
+                + " · aluguel <b>R$ " + n2(md[1]) + "</b>/mês · demais despesas fixas <b>R$ " + n2(md[2]) + "</b>/mês</html>");
+    }
+
+    private void editarConta(CustosRepository.Conta atual, boolean lerArquivo) {
+        CustosRepository.Conta x = atual == null ? new CustosRepository.Conta() : atual;
+        try {
+            if (lerArquivo) {
+                JFileChooser fc = new JFileChooser();
+                fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Conta em PDF ou XML", "pdf", "xml"));
+                if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
+                File f = fc.getSelectedFile();
+                manufatura.compra.DocumentoCompra d = f.getName().toLowerCase().endsWith(".pdf")
+                        ? manufatura.compra.LeitorDocumento.dePdf(f) : manufatura.compra.LeitorDocumento.deXml(f);
+                x.arquivo = f.getName();
+                x.fornecedor = d.emitente.nome == null ? "" : d.emitente.nome;
+                x.documento = d.documentoTexto();
+                x.valor = d.valorTotal == null ? 0 : d.valorTotal.doubleValue();
+                x.vencimento = d.vencimento;
+                String t = (x.fornecedor + " " + d.tipoTexto).toUpperCase();
+                x.tipo = t.contains("ENERG") || t.contains("ELETR") || t.contains("LUZ") ? "ENERGIA"
+                        : t.contains("AGUA") || t.contains("ÁGUA") || t.contains("SANEA") ? "AGUA" : t.contains("GAS") || t.contains("GÁS") ? "GAS" : "OUTRAS";
+                if (d.emissao != null) x.referencia = d.emissao;
+                if (!d.avisos.isEmpty()) x.obs = "Conferir: " + d.avisos.get(0);
+            }
+            java.util.Calendar cal = java.util.Calendar.getInstance();
+            if (x.referencia != null) cal.setTime(x.referencia); else cal.add(java.util.Calendar.MONTH, -1);
+            JComboBox<String> tipo = new JComboBox<>(CustosRepository.TIPOS_CONTA);
+            tipo.setSelectedItem(x.tipo);
+            JTextField mes = new JTextField(MES.format(cal.getTime()), 8), forn = new JTextField(x.fornecedor, 28),
+                    doc = new JTextField(x.documento, 20), valor = new JTextField(x.valor > 0 ? n2(x.valor) : "", 10),
+                    cons = new JTextField(x.consumo > 0 ? n3(x.consumo) : "", 10),
+                    venc = new JTextField(x.vencimento == null ? "" : D.format(x.vencimento), 10), obs = new JTextField(x.obs, 30);
+            if (TeclaEsc.confirmar(this, formulario(new String[]{"Tipo", "Mês de referência (mm/aaaa)", "Fornecedor", "Documento", "Valor (R$)",
+                            "Consumo (kWh na energia; m3 na água e gás)", "Vencimento (dd/mm/aaaa)", "Observação"},
+                    new JComponent[]{tipo, mes, forn, doc, valor, cons, venc, obs}),
+                    lerArquivo ? "Conta lida do arquivo: confira" : (atual == null ? "Nova conta de consumo" : "Alterar conta"),
+                    JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
+            x.tipo = (String) tipo.getSelectedItem();
+            x.referencia = data("01/" + mes.getText().trim());
+            x.fornecedor = forn.getText().trim();
+            x.documento = doc.getText().trim();
+            x.valor = num(valor.getText());
+            x.consumo = cons.getText().trim().isEmpty() ? 0 : num(cons.getText());
+            x.vencimento = data(venc.getText());
+            x.obs = obs.getText();
+            custos.salvarConta(x, usuario);
+            carregarContas();
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    private void aplicarMediaContas() {
+        try {
+            double[] md = custos.medias(3);
+            if (md[4] == 0) {
+                aviso("Não há contas nos últimos 3 meses fechados.");
+                return;
+            }
+            JCheckBox kwh = new JCheckBox("Valor do kWh = R$ " + n4(md[0]), md[0] > 0), alu = new JCheckBox("Aluguel mensal = R$ " + n2(md[1]), md[1] > 0),
+                    fix = new JCheckBox("Despesas fixas mensais = R$ " + n2(md[2]), md[2] > 0);
+            kwh.setEnabled(md[0] > 0);
+            JPanel p = new JPanel(new GridLayout(0, 1, 4, 4));
+            p.add(new JLabel("Atualizar os Custos Indiretos com a média das contas:"));
+            p.add(kwh);
+            p.add(alu);
+            p.add(fix);
+            if (TeclaEsc.confirmar(this, p, "Aplicar média das contas", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+            if (kwh.isSelected()) repo.salvarParametro(ManufaturaRepository.P_KWH, md[0]);
+            if (alu.isSelected()) repo.salvarParametro(ManufaturaRepository.P_ALUGUEL, md[1]);
+            if (fix.isSelected()) repo.salvarParametro(ManufaturaRepository.P_FIXOS, md[2]);
+            carregarParametros();
+            info("Custos Indiretos atualizados. As fichas que usam um modelo próprio não mudam (altere o modelo se quiser).");
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    // ------------------------------------------------------------------ hora homem
+    private JComponent criarHoraHomem() {
+        JPanel barra = barra();
+        barra.add(botao("Incluir pessoa", () -> editarPessoa(null)));
+        barra.add(botao("Alterar", () -> { CustosRepository.Pessoa p = pessoaSelecionada(); if (p != null) editarPessoa(p); }));
+        barra.add(botao("Excluir", () -> {
+            CustosRepository.Pessoa p = pessoaSelecionada();
+            if (p == null) return;
+            if (TeclaEsc.confirmar(this, "Excluir " + p.nome + " da planilha?", "Excluir", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+            try { custos.excluirPessoa(p.id); carregarPessoas(); } catch (Exception ex) { erro(ex); }
+        }));
+        barra.add(botao("Aplicar ao valor da hora homem", () -> {
+            try {
+                double[] h = custos.horaHomem();
+                if (h[0] <= 0) { aviso("Inclua as pessoas da produção com salário e horas."); return; }
+                if (TeclaEsc.confirmar(this, "Valor da hora homem dos Custos Indiretos = R$ " + n4(h[0]) + "?", "Hora homem",
+                        JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+                repo.salvarParametro(ManufaturaRepository.P_HORA_HOMEM, h[0]);
+                carregarParametros();
+            } catch (Exception ex) {
+                erro(ex);
+            }
+        }));
+        lblPessoas.setBorder(new EmptyBorder(6, 10, 6, 10));
+        JPanel c = new JPanel(new BorderLayout());
+        c.add(rolagem(tPessoas, "Pessoas da produção (custo da hora = (salário + encargos + benefícios) ÷ horas por mês)"), BorderLayout.CENTER);
+        c.add(lblPessoas, BorderLayout.SOUTH);
+        return comBarra(barra, c);
+    }
+
+    private CustosRepository.Pessoa pessoaSelecionada() {
+        int r = tPessoas.getSelectedRow();
+        if (r < 0) {
+            aviso("Selecione uma pessoa na lista.");
+            return null;
+        }
+        return listaPessoas.get(tPessoas.convertRowIndexToModel(r));
+    }
+
+    private void carregarPessoas() throws Exception {
+        listaPessoas = custos.pessoas();
+        mPessoas.setRowCount(0);
+        for (CustosRepository.Pessoa p : listaPessoas) {
+            mPessoas.addRow(new Object[]{p.nome, p.funcao, n2(p.salario), n2(p.encargosPct), n2(p.beneficios), n2(p.horasMes),
+                    n2(p.custoMensal()), n4(p.custoHora()), p.ativo ? "Sim" : "Não"});
+        }
+        double[] h = custos.horaHomem();
+        lblPessoas.setText("<html>Pessoas ativas: custo mensal <b>R$ " + n2(h[1]) + "</b> · <b>" + n2(h[2]) + " h</b> por mês · "
+                + "custo médio da hora: <b style='color:#1F4E79'>R$ " + n4(h[0]) + "</b></html>");
+    }
+
+    private void editarPessoa(CustosRepository.Pessoa atual) {
+        CustosRepository.Pessoa p = atual == null ? new CustosRepository.Pessoa() : atual;
+        JTextField nome = new JTextField(p.nome, 26), func = new JTextField(p.funcao, 20), sal = new JTextField(n2(p.salario), 10),
+                enc = new JTextField(n2(p.encargosPct), 8), ben = new JTextField(n2(p.beneficios), 10), hrs = new JTextField(n2(p.horasMes), 8);
+        JCheckBox ativo = new JCheckBox("Ativo (entra no cálculo)", p.ativo);
+        if (TeclaEsc.confirmar(this, formulario(new String[]{"Nome", "Função (cervejeiro, auxiliar...)", "Salário mensal (R$)",
+                        "Encargos (% INSS, FGTS, férias, 13º...)", "Benefícios mensais (VT, VR, plano...) R$", "Horas trabalhadas por mês", ""},
+                new JComponent[]{nome, func, sal, enc, ben, hrs, ativo}), atual == null ? "Incluir pessoa" : "Alterar pessoa",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
+        try {
+            p.nome = nome.getText();
+            p.funcao = func.getText();
+            p.salario = num(sal.getText());
+            p.encargosPct = num(enc.getText());
+            p.beneficios = num(ben.getText());
+            p.horasMes = num(hrs.getText());
+            p.ativo = ativo.isSelected();
+            custos.salvarPessoa(p);
+            carregarPessoas();
+        } catch (Exception ex) {
+            erro(ex);
+        }
     }
 
     // =====================================================================

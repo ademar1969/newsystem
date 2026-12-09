@@ -98,6 +98,43 @@ final class CatalogoLupulos {
         }
     }
 
+    /**
+     * Preço de referência (R$/kg, pellet, pacote de 1 kg) pesquisado em lojas brasileiras em 09/12/2026, só para ter uma
+     * ideia do custo: vai para o "valor digitado" dos lúpulos que ainda não têm valor digitado. Os outros ficam em zero
+     * (sem preço encontrado). Confira com o seu fornecedor.
+     */
+    private static final Object[][] PRECOS = {
+            {"LUP-CIT", 430.0, "Citra: R$ 408 a 515/kg (Piquiri, Brewhead, Mercado Livre)"},
+            {"LUP-CAS", 320.0, "Cascade: R$ 270 a 375/kg (Brewhead, Mercado Livre)"},
+            {"LUP-MAG", 276.0, "Magnum: R$ 276/kg (Mercado Livre)"},
+            {"LUP-MOS", 450.0, "Mosaic: R$ 450/kg (Mercado Livre)"},
+            {"LUP-GAL", 850.0, "Galaxy: R$ 0,85/g = R$ 850/kg (Lamas Brewshop)"},
+            {"LUP-NEL", 740.0, "Nelson Sauvin: R$ 644 a 834/kg (Indupropil, Mercado Livre)"},
+            {"LUP-001", 180.0, "Saaz brasileiro (BR-Saaz): R$ 149 a 215/kg (Mercado Livre); o importado costuma ser mais caro"},
+    };
+
+    static void precosReferencia(Connection c) throws SQLException {
+        String marca = "precos_referencia_lupulos_v1";
+        try (PreparedStatement ps = c.prepareStatement("SELECT 1 FROM fab_parametro WHERE chave = ?")) {
+            ps.setString(1, marca);
+            try (ResultSet rs = ps.executeQuery()) { if (rs.next()) return; }
+        }
+        for (Object[] p : PRECOS) {
+            try (PreparedStatement ps = c.prepareStatement("UPDATE fab_insumo SET custo_digitado = ?, obs_custo = ?"
+                    + " WHERE codigo = ? AND custo_digitado = 0")) {
+                ps.setDouble(1, (Double) p[1]);
+                ps.setString(2, "Referência 09/12/2026, pellet 1 kg - " + p[2]);
+                ps.setString(3, (String) p[0]);
+                ps.executeUpdate();
+            }
+        }
+        try (PreparedStatement ps = c.prepareStatement("INSERT IGNORE INTO fab_parametro (chave, valor, descricao) VALUES (?,1,?)")) {
+            ps.setString(1, marca);
+            ps.setString(2, "Controle interno: preços de referência dos lúpulos já gravados (não alterar)");
+            ps.executeUpdate();
+        }
+    }
+
     private static void base(Connection c, int p, int agua, int malte, int fermento) throws SQLException {
         item(c, p, agua, 0.65, "BRASSAGEM");
         item(c, p, malte, 100, "BRASSAGEM");

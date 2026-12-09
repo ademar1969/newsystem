@@ -48,6 +48,10 @@ public class ManufaturaRepository {
     /** 0 = custo médio (padrão), 1 = último preço de compra: custo dos insumos na ficha e nos lotes. */
     public static final String P_BASE_CUSTO = "base_custo_insumo";
     /** Número do lote: 0 = L2026-0001 (sequência do ano), 1 = PIL-261209-01 (sigla + data da brassagem + sequência do dia), 2 = 26343-01 (ano + dia juliano). */
+    /** Base do custo dos insumos (parâmetro base_custo_insumo). */
+    public static final int BASE_MEDIO = 0, BASE_ULTIMO = 1, BASE_MAIOR = 2, BASE_DIGITADO = 3;
+    public static final String[] NOMES_BASE = {"Custo médio", "Último preço de compra", "Maior preço de compra", "Valor digitado no insumo"};
+
     public static final String P_FORMATO_LOTE = "formato_numero_lote";
 
     private static volatile boolean estruturaOk = false;
@@ -68,7 +72,19 @@ public class ManufaturaRepository {
         public Date validade;                    // validade do insumo em estoque
 
         /** Custo pela base escolhida; sem último preço registrado usa o médio. */
-        public double custo(boolean ultimo) { return ultimo && ultimoCusto > 0 ? ultimoCusto : custoUnitario; }
+        public double maiorCusto;                // maior preço de compra já pago
+        public double custoDigitado;             // valor digitado para a ficha de custo
+        public String obsCusto = "";             // de onde veio o valor digitado (ex.: pesquisa de preço)
+
+        public double custo(boolean ultimo) { return custo(ultimo ? BASE_ULTIMO : BASE_MEDIO); }
+
+        /** Custo pela base escolhida; sem o valor daquela base, usa o custo médio. */
+        public double custo(int base) {
+            if (base == BASE_ULTIMO && ultimoCusto > 0) return ultimoCusto;
+            if (base == BASE_MAIOR && maiorCusto > 0) return maiorCusto;
+            if (base == BASE_DIGITADO && custoDigitado > 0) return custoDigitado;
+            return custoUnitario;
+        }
         public boolean ativo = true;
 
         @Override public String toString() { return descricao + " (" + unidade + ")"; }
@@ -81,6 +97,8 @@ public class ManufaturaRepository {
         public int diasFermentacao, diasMaturacao, diasQuarentena;
         public int diasValidade = 180;           // validade da cerveja a partir do envase
         public String sigla = "";               // 2 a 6 letras para o número do lote (PIL, IPA, OCE)
+        public Integer fichaModeloId;            // modelo de ficha de custo (null = Custos Indiretos)
+        public String fichaModeloNome = "";
         public Integer controleProduto;          // produto de venda (tabela produtos) que recebe o estoque
         public String descricaoProdutoVenda = "";
         public boolean ativo = true;
@@ -92,7 +110,7 @@ public class ManufaturaRepository {
         public int id, insumoId;
         public String insumo = "", unidade = "", categoria = "", etapa = "BRASSAGEM";
         public double quantidade, custoUnitario;
-        public double custoMedio, ultimoCusto;
+        public double custoMedio, ultimoCusto, maiorCusto, custoDigitado;
 
         public double total() { return arred2(quantidade * custoUnitario); }
     }
@@ -116,7 +134,9 @@ public class ManufaturaRepository {
         public final List<LinhaCusto> linhas = new ArrayList<>();
         public double insumos, maoDeObra, energia, aluguel, fixos, total;
         public double custoLitro, custoUnidade, margemPct, precoSugeridoLitro, precoSugeridoUnidade;
-        public boolean ultimoPreco;   // base do custo dos insumos: true = último preço, false = médio
+        public boolean ultimoPreco;   // compatibilidade: base == BASE_ULTIMO
+        public int base;              // BASE_MEDIO, BASE_ULTIMO, BASE_MAIOR ou BASE_DIGITADO
+        public String modelo = "";    // nome do modelo de ficha usado ("" = Custos Indiretos)
     }
 
     public static class Lote {
@@ -192,12 +212,23 @@ public class ManufaturaRepository {
             if (adicionarColuna(c, st, "fab_insumo", "ultimo_custo", "DECIMAL(15,4) NOT NULL DEFAULT 0")) {
                 st.executeUpdate("UPDATE fab_insumo SET ultimo_custo = custo_unitario");   // começa igual ao médio
             }
+            if (adicionarColuna(c, st, "fab_insumo", "maior_custo", "DECIMAL(15,4) NOT NULL DEFAULT 0")) {
+                st.executeUpdate("UPDATE fab_insumo SET maior_custo = GREATEST(custo_unitario, ultimo_custo)");
+            }
+            adicionarColuna(c, st, "fab_insumo", "custo_digitado", "DECIMAL(15,4) NOT NULL DEFAULT 0");
+            adicionarColuna(c, st, "fab_insumo", "obs_custo", "VARCHAR(200) NULL");
+            st.execute("CREATE TABLE IF NOT EXISTS fab_insumo_compra ("
+                    + " id BIGINT AUTO_INCREMENT PRIMARY KEY, insumo_id INT NOT NULL, data_hora DATETIME NOT NULL,"
+                    + " fornecedor VARCHAR(120) NULL, cnpj VARCHAR(14) NULL, documento VARCHAR(80) NULL,"
+                    + " quantidade DECIMAL(15,3) NOT NULL, custo_unitario DECIMAL(15,4) NOT NULL, origem VARCHAR(15) NULL,"
+                    + " usuario VARCHAR(60) NULL, KEY idx_fab_compra (insumo_id, data_hora))");
             adicionarColuna(c, st, "fab_insumo", "origem", "VARCHAR(40) NULL");
             adicionarColuna(c, st, "fab_insumo", "grupo", "VARCHAR(60) NULL");
             adicionarColuna(c, st, "fab_insumo", "perfil", "VARCHAR(250) NULL");
             adicionarColuna(c, st, "fab_insumo", "validade", "DATE NULL");
             adicionarColuna(c, st, "fab_produto", "dias_validade", "INT NOT NULL DEFAULT 180");
             adicionarColuna(c, st, "fab_lote", "data_validade", "DATE NULL");
+            adicionarColuna(c, st, "fab_produto", "ficha_modelo_id", "INT NULL");
             if (adicionarColuna(c, st, "fab_produto", "sigla", "VARCHAR(8) NULL")) {
                 st.executeUpdate("UPDATE fab_produto SET sigla = CASE codigo WHEN 'CRV-PILSEN' THEN 'PIL' WHEN 'CRV-PIL-OCE' THEN 'OCE'"
                         + " WHEN 'CRV-PIL-CIT' THEN 'CIT' ELSE NULL END");
@@ -211,8 +242,12 @@ public class ManufaturaRepository {
         }
         popularDadosIniciais(c);
         CatalogoLupulos.popular(c);        // lúpulos por origem e fórmulas variantes (uma vez)
+        CatalogoMaltes.popular(c);         // maltes, fermento Ale e fórmula IPA (uma vez)
+        CatalogoLupulos.precosReferencia(c);   // preço de referência dos lúpulos (pesquisa 09/12/2026)
         ProducaoRepository.garantir(c);    // descarte
         EntradaDocumentoRepository.garantir(c);   // entrada de insumo por XML, PDF ou cupom
+        CustosRepository.garantir(c);             // contas de consumo e hora homem
+        FichaModeloRepository.garantir(c);        // modelos de ficha de custo
         FabricaRepository.garantir(c);   // caldeira e tanques
         estruturaOk = true;
     }
@@ -236,6 +271,11 @@ public class ManufaturaRepository {
         parametroPadrao(c, P_PRODUCAO_MENSAL, 10000.00, "Produção mensal média (litros) para ratear aluguel e fixos");
         parametroPadrao(c, P_MARGEM, 100.00, "Margem sobre o custo para o preço sugerido (%)");
         parametroPadrao(c, P_BASE_CUSTO, 0, "Base do custo dos insumos na ficha e nos lotes: 0 = custo médio, 1 = último preço de compra");
+        try (PreparedStatement ps = c.prepareStatement("UPDATE fab_parametro SET descricao = ? WHERE chave = ?")) {
+            ps.setString(1, "Base do custo dos insumos (padrão): 0 = custo médio, 1 = último preço, 2 = maior preço de compra, 3 = valor digitado no insumo");
+            ps.setString(2, P_BASE_CUSTO);
+            ps.executeUpdate();
+        }
         parametroPadrao(c, P_FORMATO_LOTE, 1, "Número do lote: 0 = L2026-0001 | 1 = SIGLA-AAMMDD-NN, ex. PIL-261209-01 (recomendado) | 2 = AADDD-NN (dia juliano)");
 
         try (Statement st = c.createStatement(); ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM fab_produto")) {
@@ -387,6 +427,9 @@ public class ManufaturaRepository {
         i.custoUnitario = rs.getDouble("custo_unitario");
         i.ultimoCusto = rs.getDouble("ultimo_custo");
         i.dataUltimoCusto = rs.getTimestamp("data_ultimo_custo");
+        i.maiorCusto = rs.getDouble("maior_custo");
+        i.custoDigitado = rs.getDouble("custo_digitado");
+        i.obsCusto = nv(rs.getString("obs_custo"));
         i.estoque = rs.getDouble("estoque");
         i.estoqueMinimo = rs.getDouble("estoque_minimo");
         i.fornecedor = nv(rs.getString("fornecedor"));
@@ -408,19 +451,19 @@ public class ManufaturaRepository {
         try (Connection c = conexao()) {
             if (i.id == 0) {
                 try (PreparedStatement ps = c.prepareStatement("INSERT INTO fab_insumo (codigo, descricao, categoria, unidade,"
-                        + " custo_unitario, estoque_minimo, fornecedor, ativo, controle_produto, fator_nota, origem, grupo, perfil, validade, ultimo_custo)"
-                        + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        + " custo_unitario, estoque_minimo, fornecedor, ativo, controle_produto, fator_nota, origem, grupo, perfil, validade, custo_digitado, obs_custo, ultimo_custo)"
+                        + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         Statement.RETURN_GENERATED_KEYS)) {
                     preencherInsumo(ps, i);
-                    ps.setDouble(15, i.custoUnitario);   // último preço começa igual ao custo informado
+                    ps.setDouble(17, i.custoUnitario);   // último preço começa igual ao custo informado
                     ps.executeUpdate();
                     try (ResultSet rs = ps.getGeneratedKeys()) { rs.next(); i.id = rs.getInt(1); }
                 }
             } else {
                 try (PreparedStatement ps = c.prepareStatement("UPDATE fab_insumo SET codigo=?, descricao=?, categoria=?,"
-                        + " unidade=?, custo_unitario=?, estoque_minimo=?, fornecedor=?, ativo=?, controle_produto=?, fator_nota=?, origem=?, grupo=?, perfil=?, validade=? WHERE id=?")) {
+                        + " unidade=?, custo_unitario=?, estoque_minimo=?, fornecedor=?, ativo=?, controle_produto=?, fator_nota=?, origem=?, grupo=?, perfil=?, validade=?, custo_digitado=?, obs_custo=? WHERE id=?")) {
                     preencherInsumo(ps, i);
-                    ps.setInt(15, i.id);
+                    ps.setInt(17, i.id);
                     ps.executeUpdate();
                 }
             }
@@ -443,6 +486,8 @@ public class ManufaturaRepository {
         ps.setString(12, corta(i.grupo.trim(), 60));
         ps.setString(13, corta(i.perfil.trim(), 250));
         if (i.validade == null) ps.setNull(14, java.sql.Types.DATE); else ps.setDate(14, new java.sql.Date(i.validade.getTime()));
+        ps.setDouble(15, Math.max(0, i.custoDigitado));
+        ps.setString(16, corta(i.obsCusto, 200));
     }
 
     /**
@@ -481,6 +526,7 @@ public class ManufaturaRepository {
                 }
                 movimentoInsumo(c, insumoId, tipo, delta, "ENTRADA".equals(tipo) ? custoUnitario : i.custoUnitario,
                         i.estoque, novo, documento, null, usuario, obs);
+                if (compra) registrarCompra(c, insumoId, i.fornecedor, "", documento, quantidade, custoUnitario, "ENTRADA", usuario);
                 c.commit();
                 return novo;
             } catch (SQLException e) {
@@ -490,6 +536,61 @@ public class ManufaturaRepository {
                 c.setAutoCommit(true);
             }
         }
+    }
+
+    /** Registra a compra do insumo (fornecedor, documento, preço) e atualiza o maior preço já pago. */
+    static void registrarCompra(Connection c, int insumoId, String fornecedor, String cnpj, String documento, double qtd,
+                                double custo, String origem, String usuario) throws SQLException {
+        if (custo <= 0) return;
+        try (PreparedStatement ps = c.prepareStatement("INSERT INTO fab_insumo_compra (insumo_id, data_hora, fornecedor, cnpj,"
+                + " documento, quantidade, custo_unitario, origem, usuario) VALUES (?,?,?,?,?,?,?,?,?)")) {
+            ps.setInt(1, insumoId);
+            ps.setTimestamp(2, new Timestamp(System.currentTimeMillis()));
+            ps.setString(3, corta(nv(fornecedor).trim().toUpperCase(), 120));
+            ps.setString(4, corta(nv(cnpj).replaceAll("[^0-9]", ""), 14));
+            ps.setString(5, corta(documento, 80));
+            ps.setDouble(6, qtd);
+            ps.setDouble(7, round(custo, 4));
+            ps.setString(8, origem);
+            ps.setString(9, corta(usuario, 60));
+            ps.executeUpdate();
+        }
+        try (PreparedStatement ps = c.prepareStatement("UPDATE fab_insumo SET maior_custo = GREATEST(maior_custo, ?) WHERE id = ?")) {
+            ps.setDouble(1, round(custo, 4));
+            ps.setInt(2, insumoId);
+            ps.executeUpdate();
+        }
+    }
+
+    /** Fornecedores do insumo: {fornecedor, CNPJ, compras, última compra, último preço, menor preço, maior preço, preço médio}. */
+    public List<Object[]> fornecedoresDoInsumo(int insumoId) throws SQLException {
+        List<Object[]> l = new ArrayList<>();
+        try (Connection c = conexao(); PreparedStatement ps = c.prepareStatement("SELECT COALESCE(NULLIF(fornecedor,''),'(sem fornecedor)'),"
+                + " MAX(cnpj), COUNT(*), MAX(data_hora), MIN(custo_unitario), MAX(custo_unitario),"
+                + " SUM(quantidade * custo_unitario) / NULLIF(SUM(quantidade),0),"
+                + " SUBSTRING_INDEX(GROUP_CONCAT(custo_unitario ORDER BY data_hora DESC, id DESC), ',', 1)"
+                + " FROM fab_insumo_compra WHERE insumo_id = ? GROUP BY 1 ORDER BY MAX(data_hora) DESC")) {
+            ps.setInt(1, insumoId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) l.add(new Object[]{rs.getString(1), nv(rs.getString(2)), rs.getInt(3), rs.getTimestamp(4),
+                        rs.getDouble(8), rs.getDouble(5), rs.getDouble(6), rs.getDouble(7)});
+            }
+        }
+        return l;
+    }
+
+    /** Compras do insumo: {data, fornecedor, documento, quantidade, preço, origem, usuário}. */
+    public List<Object[]> comprasDoInsumo(int insumoId) throws SQLException {
+        List<Object[]> l = new ArrayList<>();
+        try (Connection c = conexao(); PreparedStatement ps = c.prepareStatement("SELECT data_hora, fornecedor, documento, quantidade,"
+                + " custo_unitario, origem, usuario FROM fab_insumo_compra WHERE insumo_id = ? ORDER BY id DESC LIMIT 300")) {
+            ps.setInt(1, insumoId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) l.add(new Object[]{rs.getTimestamp(1), nv(rs.getString(2)), nv(rs.getString(3)), rs.getDouble(4),
+                        rs.getDouble(5), nv(rs.getString(6)), nv(rs.getString(7))});
+            }
+        }
+        return l;
     }
 
     static Insumo travarInsumo(Connection c, int id) throws SQLException {
@@ -617,6 +718,7 @@ public class ManufaturaRepository {
                     String doc = "NF " + it.numero + " item " + it.nItem;
                     movimentoInsumo(c, i.id, "ENTRADA_NOTA", q, custo, i.estoque, novo, doc, null, usuario,
                             corta(it.fornecedor, 120));
+                    registrarCompra(c, i.id, it.fornecedor, "", doc, q, custo, "NOTA_ENTRADA", usuario);
                     est.saidaParaManufatura(c, it.controle, it.qtdNota, doc + " -> insumo " + i.descricao, usuario,
                             autorizadoPor, "Item da nota passado para o estoque de insumos da Manufatura");
                     n++;
@@ -657,8 +759,8 @@ public class ManufaturaRepository {
     public List<Produto> produtos(boolean soAtivos) throws SQLException {
         List<Produto> l = new ArrayList<>();
         try (Connection c = conexao(); Statement st = c.createStatement();
-             ResultSet rs = st.executeQuery("SELECT f.*, p.descricao AS desc_venda FROM fab_produto f"
-                     + " LEFT JOIN produtos p ON p.controle = f.controle_produto"
+             ResultSet rs = st.executeQuery("SELECT f.*, p.descricao AS desc_venda, m.nome AS ficha_nome FROM fab_produto f"
+                     + " LEFT JOIN produtos p ON p.controle = f.controle_produto LEFT JOIN fab_ficha_modelo m ON m.id = f.ficha_modelo_id"
                      + (soAtivos ? " WHERE f.ativo = 1" : "") + " ORDER BY f.descricao")) {
             while (rs.next()) l.add(lerProduto(rs));
         }
@@ -670,8 +772,8 @@ public class ManufaturaRepository {
     }
 
     static Produto produto(Connection c, int id) throws SQLException {
-        try (PreparedStatement ps = c.prepareStatement("SELECT f.*, p.descricao AS desc_venda FROM fab_produto f"
-                + " LEFT JOIN produtos p ON p.controle = f.controle_produto WHERE f.id = ?")) {
+        try (PreparedStatement ps = c.prepareStatement("SELECT f.*, p.descricao AS desc_venda, m.nome AS ficha_nome FROM fab_produto f"
+                + " LEFT JOIN produtos p ON p.controle = f.controle_produto LEFT JOIN fab_ficha_modelo m ON m.id = f.ficha_modelo_id WHERE f.id = ?")) {
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) { return rs.next() ? lerProduto(rs) : null; }
         }
@@ -693,6 +795,9 @@ public class ManufaturaRepository {
         p.diasQuarentena = rs.getInt("dias_quarentena");
         p.diasValidade = rs.getInt("dias_validade");
         p.sigla = nv(rs.getString("sigla"));
+        int fm = rs.getInt("ficha_modelo_id");
+        p.fichaModeloId = rs.wasNull() || fm <= 0 ? null : fm;
+        try { p.fichaModeloNome = nv(rs.getString("ficha_nome")); } catch (SQLException semJoin) { }
         int cp = rs.getInt("controle_produto");
         p.controleProduto = rs.wasNull() ? null : cp;
         p.descricaoProdutoVenda = nv(rs.getString("desc_venda"));
@@ -712,7 +817,7 @@ public class ManufaturaRepository {
         {
             String campos = "codigo=?, descricao=?, estilo=?, volume_lote=?, litros_por_unidade=?, rendimento_pct=?,"
                     + " horas_homem_lote=?, kwh_lote=?, dias_fermentacao=?, dias_maturacao=?, dias_quarentena=?,"
-                    + " controle_produto=?, obs=?, ativo=?, dias_validade=?, sigla=?";
+                    + " controle_produto=?, obs=?, ativo=?, dias_validade=?, sigla=?, ficha_modelo_id=?";
             String sql = p.id == 0 ? "INSERT INTO fab_produto SET " + campos : "UPDATE fab_produto SET " + campos + " WHERE id=?";
             try (PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
                 ps.setString(1, p.codigo.trim());
@@ -731,7 +836,8 @@ public class ManufaturaRepository {
                 ps.setInt(14, p.ativo ? 1 : 0);
                 ps.setInt(15, Math.max(0, p.diasValidade));
                 ps.setString(16, corta(p.sigla == null ? "" : p.sigla.trim().toUpperCase().replaceAll("[^A-Z0-9]", ""), 8));
-                if (p.id != 0) ps.setInt(17, p.id);
+                if (p.fichaModeloId == null) ps.setNull(17, java.sql.Types.INTEGER); else ps.setInt(17, p.fichaModeloId);
+                if (p.id != 0) ps.setInt(18, p.id);
                 ps.executeUpdate();
                 if (p.id == 0) try (ResultSet rs = ps.getGeneratedKeys()) { rs.next(); p.id = rs.getInt(1); }
             }
@@ -740,17 +846,29 @@ public class ManufaturaRepository {
     }
 
     public List<ItemFormula> formula(int produtoId) throws SQLException {
-        try (Connection c = conexao()) { return formula(c, produtoId, usarUltimoPreco(c)); }
+        try (Connection c = conexao()) { return formula(c, produtoId, baseDoProduto(c, produto(c, produtoId))); }
     }
 
     /** true quando o parâmetro base_custo_insumo = 1 (último preço de compra). */
-    static boolean usarUltimoPreco(Connection c) throws SQLException { return parametro(c, P_BASE_CUSTO) >= 1; }
+    static boolean usarUltimoPreco(Connection c) throws SQLException { return baseCusto(c) == BASE_ULTIMO; }
+
+    /** Base do produto: a do modelo de ficha dele (se tiver e for ativo), senão a dos Custos Indiretos. */
+    static int baseDoProduto(Connection c, Produto p) throws SQLException {
+        FichaModeloRepository.Modelo m = p == null ? null : FichaModeloRepository.ativo(c, p.fichaModeloId);
+        return m != null && m.base >= 0 && m.base <= 3 ? m.base : baseCusto(c);
+    }
+
+    /** Base padrão do custo dos insumos (Custos Indiretos): 0 médio, 1 último, 2 maior, 3 digitado. */
+    static int baseCusto(Connection c) throws SQLException {
+        int b = (int) Math.round(parametro(c, P_BASE_CUSTO));
+        return b < 0 || b > 3 ? BASE_MEDIO : b;
+    }
 
     /** Fórmula com o custo de cada insumo pela base escolhida (último preço ou médio; sem último preço usa o médio). */
-    private static List<ItemFormula> formula(Connection c, int produtoId, boolean ultimo) throws SQLException {
+    private static List<ItemFormula> formula(Connection c, int produtoId, int base) throws SQLException {
         List<ItemFormula> l = new ArrayList<>();
         try (PreparedStatement ps = c.prepareStatement("SELECT f.id, f.insumo_id, f.quantidade, f.etapa, i.descricao,"
-                + " i.unidade, i.categoria, i.custo_unitario, i.ultimo_custo FROM fab_formula_item f JOIN fab_insumo i ON i.id = f.insumo_id"
+                + " i.unidade, i.categoria, i.custo_unitario, i.ultimo_custo, i.maior_custo, i.custo_digitado FROM fab_formula_item f JOIN fab_insumo i ON i.id = f.insumo_id"
                 + " WHERE f.produto_id = ? ORDER BY FIELD(f.etapa,'BRASSAGEM','FERVURA','FERMENTACAO','MATURACAO','ENVASE'),"
                 + " i.categoria, i.descricao")) {
             ps.setInt(1, produtoId);
@@ -766,7 +884,11 @@ public class ManufaturaRepository {
                     it.categoria = nv(rs.getString(7));
                     it.custoMedio = rs.getDouble(8);
                     it.ultimoCusto = rs.getDouble(9);
-                    it.custoUnitario = ultimo && it.ultimoCusto > 0 ? it.ultimoCusto : it.custoMedio;
+                    it.maiorCusto = rs.getDouble(10);
+                    it.custoDigitado = rs.getDouble(11);
+                    it.custoUnitario = base == BASE_ULTIMO && it.ultimoCusto > 0 ? it.ultimoCusto
+                            : base == BASE_MAIOR && it.maiorCusto > 0 ? it.maiorCusto
+                            : base == BASE_DIGITADO && it.custoDigitado > 0 ? it.custoDigitado : it.custoMedio;
                     l.add(it);
                 }
             }
@@ -808,7 +930,7 @@ public class ManufaturaRepository {
             try {
                 Produto p = produto(c, produtoId);
                 if (p == null) throw new SQLException("Produto não encontrado.");
-                List<ItemFormula> itens = formula(c, produtoId, false);
+                List<ItemFormula> itens = formula(c, produtoId, BASE_MEDIO);
                 p.id = 0;
                 p.descricao = novaDescricao;
                 p.codigo = novoCodigo == null ? "" : novoCodigo;
@@ -842,15 +964,21 @@ public class ManufaturaRepository {
 
     /** @param ultimoPreco true = último preço de compra, false = custo médio, null = o padrão dos Custos Indiretos. */
     public FichaCusto fichaCusto(int produtoId, double volume, Boolean ultimoPreco) throws SQLException {
+        return fichaCustoBase(produtoId, volume, ultimoPreco == null ? null : (ultimoPreco ? BASE_ULTIMO : BASE_MEDIO));
+    }
+
+    /** @param base BASE_MEDIO, BASE_ULTIMO, BASE_MAIOR, BASE_DIGITADO ou null = o padrão dos Custos Indiretos. */
+    public FichaCusto fichaCustoBase(int produtoId, double volume, Integer base) throws SQLException {
         try (Connection c = conexao()) {
-            boolean ult = ultimoPreco == null ? usarUltimoPreco(c) : ultimoPreco;
             Produto p = produto(c, produtoId);
+            int ult = base == null ? baseDoProduto(c, p) : base;
             if (p == null) throw new SQLException("Produto " + produtoId + " não encontrado.");
             double vol = volume > 0 ? volume : p.volumeLote;
             double fator = vol / p.volumeLote;
             FichaCusto f = montarFicha(c, p, vol, formulaEscalada(formula(c, produtoId, ult), fator),
                     p.horasHomemLote * fator, p.kwhLote * fator, vol * p.rendimentoPct / 100.0);
-            f.ultimoPreco = ult;
+            f.base = ult;
+            f.ultimoPreco = ult == BASE_ULTIMO;
             return f;
         }
     }
@@ -874,10 +1002,12 @@ public class ManufaturaRepository {
             f.linhas.add(l);
             f.insumos += l.total;
         }
-        double vh = parametro(c, P_HORA_HOMEM), vk = parametro(c, P_KWH);
-        double prodMensal = parametro(c, P_PRODUCAO_MENSAL);
-        double aluguelLitro = prodMensal > 0 ? parametro(c, P_ALUGUEL) / prodMensal : 0;
-        double fixosLitro = prodMensal > 0 ? parametro(c, P_FIXOS) / prodMensal : 0;
+        FichaModeloRepository.Modelo mod = FichaModeloRepository.ativo(c, p.fichaModeloId);
+        f.modelo = mod == null ? "" : mod.nome;
+        double vh = mod != null ? mod.horaHomem : parametro(c, P_HORA_HOMEM), vk = mod != null ? mod.kwh : parametro(c, P_KWH);
+        double prodMensal = mod != null ? mod.producaoMensal : parametro(c, P_PRODUCAO_MENSAL);
+        double aluguelLitro = prodMensal > 0 ? (mod != null ? mod.aluguel : parametro(c, P_ALUGUEL)) / prodMensal : 0;
+        double fixosLitro = prodMensal > 0 ? (mod != null ? mod.fixos : parametro(c, P_FIXOS)) / prodMensal : 0;
 
         LinhaCusto mo = new LinhaCusto("MÃO DE OBRA", "Hora homem", "H", round(horas, 2), vh);
         LinhaCusto en = new LinhaCusto("ENERGIA ELÉTRICA", "Consumo do lote", "KWH", round(kwh, 2), vk);
@@ -897,7 +1027,7 @@ public class ManufaturaRepository {
         for (LinhaCusto l : f.linhas) l.pct = f.total > 0 ? round(l.total * 100.0 / f.total, 2) : 0;
         f.custoLitro = f.litrosProduzidos > 0 ? round(f.total / f.litrosProduzidos, 4) : 0;
         f.custoUnidade = f.unidades > 0 ? round(f.total / f.unidades, 4) : 0;
-        f.margemPct = parametro(c, P_MARGEM);
+        f.margemPct = mod != null ? mod.margem : parametro(c, P_MARGEM);
         f.precoSugeridoLitro = arred2(f.custoLitro * (1 + f.margemPct / 100.0));
         f.precoSugeridoUnidade = arred2(f.custoUnidade * (1 + f.margemPct / 100.0));
         return f;
@@ -996,7 +1126,7 @@ public class ManufaturaRepository {
             try {
                 Produto p = produto(c, produtoId);
                 if (p == null) throw new SQLException("Produto não encontrado.");
-                boolean ult = usarUltimoPreco(c);
+                int ult = baseDoProduto(c, p);
                 List<ItemFormula> itens = formulaEscalada(formula(c, produtoId, ult), volume / p.volumeLote);
                 if (itens.isEmpty()) throw new SQLException("O produto " + p.descricao + " não tem fórmula (insumos).");
 

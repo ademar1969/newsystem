@@ -123,6 +123,8 @@ public class EntradaDocumentoRepository {
                     }
                     ManufaturaRepository.movimentoInsumo(c, i.id, "ENTRADA", qtd, custo, i.estoque, novo,
                             ManufaturaRepository.corta(doc, 80), null, usuario, ManufaturaRepository.corta("Item: " + x.item.descricao, 200));
+                    ManufaturaRepository.registrarCompra(c, i.id, d.emitente.nome, cnpj(d), ManufaturaRepository.corta(doc, 80), qtd, custo,
+                            d.modelo.equals("65") ? "CUPOM" : d.origem, usuario);
                     lembrar(c, cnpj(d), x.item.codigo, x.insumoId, x.fator);
                     if (x.item.temEan()) lembrar(c, "EAN", x.item.ean, x.insumoId, x.fator);
                     n++;

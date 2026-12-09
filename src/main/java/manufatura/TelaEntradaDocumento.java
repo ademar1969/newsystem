@@ -83,6 +83,12 @@ public class TelaEntradaDocumento extends JDialog {
         getContentPane().add(sul, BorderLayout.SOUTH);
         setSize(1200, 560);
         setLocationRelativeTo(pai);
+        TeclaEsc.instalar(this, () -> {
+            if (gravou || lancs.isEmpty()) return 0;
+            int n = 0;
+            for (Lancamento x : lancs) if (x.lancar || x.insumoId > 0) n++;
+            return Math.max(1, n);
+        }, this::dispose);
     }
 
     private void abrirArquivo() {
@@ -125,7 +131,7 @@ public class TelaEntradaDocumento extends JDialog {
         p.add(new JLabel("Unidade")); p.add(un);
         p.add(new JLabel("Quantidade")); p.add(qtd);
         p.add(new JLabel("Valor total do item (R$)")); p.add(tot);
-        if (JOptionPane.showConfirmDialog(this, p, "Item digitado", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+        if (TeclaEsc.confirmar(this, p, "Item digitado", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
         try {
             DocumentoCompra.Item it = new DocumentoCompra.Item();
             it.descricao = desc.getText().trim().toUpperCase();
@@ -147,7 +153,7 @@ public class TelaEntradaDocumento extends JDialog {
     private void carregar(DocumentoCompra d) {
         try {
             String ja = repo.jaLancado(d.chave);
-            if (ja != null && JOptionPane.showConfirmDialog(this, "Este documento já entrou na Manufatura " + ja
+            if (ja != null && TeclaEsc.confirmar(this, "Este documento já entrou na Manufatura " + ja
                     + ".\nAbrir mesmo assim? (não será possível gravar de novo)", "Documento repetido", JOptionPane.YES_NO_OPTION)
                     != JOptionPane.YES_OPTION) return;
             doc = d;
@@ -178,7 +184,7 @@ public class TelaEntradaDocumento extends JDialog {
         }
         int marcados = 0;
         for (Lancamento x : lancs) if (x.lancar) marcados++;
-        if (JOptionPane.showConfirmDialog(this, "Dar entrada de " + marcados + " item(ns) no estoque de insumos?\n"
+        if (TeclaEsc.confirmar(this, "Dar entrada de " + marcados + " item(ns) no estoque de insumos?\n"
                 + "O custo médio e o último preço são atualizados.", "Gravar entrada", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
         try {
             int n = repo.gravar(doc, lancs, usuario);
