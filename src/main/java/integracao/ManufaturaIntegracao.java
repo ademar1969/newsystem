@@ -40,7 +40,8 @@ final class ManufaturaIntegracao {
             List<Object> insumos = new ArrayList<>();
             for (Insumo i : repo.insumos(null, false)) {
                 insumos.add(obj("codigo", i.codigo, "descricao", i.descricao, "categoria", i.categoria, "unidade", i.unidade,
-                        "custo", i.custoUnitario, "ultimoCusto", i.ultimoCusto, "estoque", i.estoque, "minimo", i.estoqueMinimo, "fornecedor", i.fornecedor,
+                        "custo", i.custoUnitario, "ultimoCusto", i.ultimoCusto, "estoque", i.estoque, "minimo", i.estoqueMinimo, "fornecedor", i.fornecedor, "grupo", i.grupo, "origem", i.origem,
+                        "validade", i.validade == null ? "" : i.validade.toString(),
                         "produtoSistema", i.controleProduto == null ? "" : i.controleProduto + " - " + i.descricaoProdutoSistema,
                         "ativo", i.ativo));
             }
@@ -77,6 +78,7 @@ final class ManufaturaIntegracao {
                         "volumePrevisto", l.volumePrevisto, "volumeReal", l.volumeReal, "unidades", l.unidades,
                         "custoTotal", l.custoTotal, "custoLitro", l.custoLitro,
                         "liberacaoPrevista", l.liberacaoPrevista == null ? "" : l.liberacaoPrevista.toString(),
+                        "validade", l.dataValidade == null ? "" : l.dataValidade.toString(), "descartado", l.litrosDescartados,
                         "liberadoEm", d(f, l.dataLiberacao), "liberadoPor", l.liberadoPor, "motivo", l.motivoReprovacao,
                         "usuario", l.usuario));
             }
