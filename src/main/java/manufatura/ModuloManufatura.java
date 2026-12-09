@@ -37,6 +37,15 @@ public class ModuloManufatura extends JFrame {
 
     private static ModuloManufatura aberto;
 
+    private static final String ABA_PAINEL = "Painel", ABA_FABRICA = "Fábrica (caldeira e tanques)", ABA_INSUMOS = "Insumos e Estoque",
+            ABA_PRODUTOS = "Produtos e Fórmulas", ABA_FICHA = "Ficha de Custo", ABA_LOTES = "Lotes de Fabricação",
+            ABA_QUARENTENA = "Quarentena", ABA_CUSTOS = "Custos Indiretos";
+
+    private void irPara(String aba) {
+        int i = abas.indexOfTab(aba);
+        if (i >= 0) abas.setSelectedIndex(i);
+    }
+
     private final ManufaturaRepository repo = new ManufaturaRepository();
     private final String usuario, administrador;
     private final JTabbedPane abas = new JTabbedPane();
@@ -124,13 +133,14 @@ public class ModuloManufatura extends JFrame {
         topo.add(dir, BorderLayout.EAST);
 
         abas.setFont(abas.getFont().deriveFont(Font.BOLD, 13f));
-        abas.addTab("Painel", criarPainel());
-        abas.addTab("Insumos e Estoque", criarInsumos());
-        abas.addTab("Produtos e Fórmulas", criarProdutos());
-        abas.addTab("Ficha de Custo", criarFicha());
-        abas.addTab("Lotes de Fabricação", criarLotes());
-        abas.addTab("Quarentena", criarQuarentena());
-        abas.addTab("Custos Indiretos", criarParametros());
+        abas.addTab(ABA_PAINEL, criarPainel());
+        abas.addTab(ABA_FABRICA, criarFabrica());
+        abas.addTab(ABA_INSUMOS, criarInsumos());
+        abas.addTab(ABA_PRODUTOS, criarProdutos());
+        abas.addTab(ABA_FICHA, criarFicha());
+        abas.addTab(ABA_LOTES, criarLotes());
+        abas.addTab(ABA_QUARENTENA, criarQuarentena());
+        abas.addTab(ABA_CUSTOS, criarParametros());
         abas.addChangeListener(e -> recarregarAbaAtual());
 
         getContentPane().setLayout(new BorderLayout());
@@ -145,14 +155,16 @@ public class ModuloManufatura extends JFrame {
 
     private void recarregarAbaAtual() {
         try {
-            switch (abas.getSelectedIndex()) {
-                case 0: carregarResumo(); break;
-                case 1: carregarInsumos(); break;
-                case 2: carregarProdutos(); break;
-                case 3: carregarComboFicha(); break;
-                case 4: carregarLotes(); break;
-                case 5: carregarQuarentena(); break;
-                case 6: carregarParametros(); break;
+            int idx = abas.getSelectedIndex();
+            switch (idx < 0 ? "" : abas.getTitleAt(idx)) {
+                case ABA_PAINEL: carregarResumo(); break;
+                case ABA_FABRICA: carregarFabrica(); break;
+                case ABA_INSUMOS: carregarInsumos(); break;
+                case ABA_PRODUTOS: carregarProdutos(); break;
+                case ABA_FICHA: carregarComboFicha(); break;
+                case ABA_LOTES: carregarLotes(); break;
+                case ABA_QUARENTENA: carregarQuarentena(); break;
+                case ABA_CUSTOS: carregarParametros(); break;
                 default: break;
             }
         } catch (Exception ex) {
@@ -171,20 +183,21 @@ public class ModuloManufatura extends JFrame {
         lblResumo.setVerticalAlignment(SwingConstants.TOP);
         p.add(lblResumo, BorderLayout.NORTH);
 
-        JPanel atalhos = new JPanel(new GridLayout(2, 3, 14, 14));
+        JPanel atalhos = new JPanel(new GridLayout(0, 3, 14, 14));
         atalhos.setOpaque(false);
+        atalhos.add(atalho("Fábrica: caldeira e tanques", "Desenho da fábrica: o que está em cada tanque", () -> irPara(ABA_FABRICA)));
         atalhos.add(atalho("Novo lote de fabricação", "Abre o lote e dá baixa nos insumos da fórmula", () -> {
-            abas.setSelectedIndex(4);
+            irPara(ABA_LOTES);
             novoLote();
         }));
-        atalhos.add(atalho("Quarentena", "Liberar lotes para o estoque de venda ou reprovar", () -> abas.setSelectedIndex(5)));
-        atalhos.add(atalho("Ficha de custo", "Planilha detalhada do custo por produto", () -> abas.setSelectedIndex(3)));
+        atalhos.add(atalho("Quarentena", "Liberar lotes para o estoque de venda ou reprovar", () -> irPara(ABA_QUARENTENA)));
+        atalhos.add(atalho("Ficha de custo", "Planilha detalhada do custo por produto", () -> irPara(ABA_FICHA)));
         atalhos.add(atalho("Entrada de insumo", "Compra de malte, lúpulo, fermento... (custo médio)", () -> {
-            abas.setSelectedIndex(1);
+            irPara(ABA_INSUMOS);
             movimentarInsumo("ENTRADA");
         }));
-        atalhos.add(atalho("Produtos e fórmulas", "Composição de cada cerveja por lote", () -> abas.setSelectedIndex(2)));
-        atalhos.add(atalho("Custos indiretos", "Hora homem, energia, aluguel, despesas fixas", () -> abas.setSelectedIndex(6)));
+        atalhos.add(atalho("Produtos e fórmulas", "Composição de cada cerveja por lote", () -> irPara(ABA_PRODUTOS)));
+        atalhos.add(atalho("Custos indiretos", "Hora homem, energia, aluguel, despesas fixas", () -> irPara(ABA_CUSTOS)));
         JPanel norte = new JPanel(new BorderLayout());
         norte.setOpaque(false);
         norte.add(atalhos, BorderLayout.NORTH);
@@ -456,7 +469,7 @@ public class ModuloManufatura extends JFrame {
         barra.add(botao("Retirar da fórmula", this::excluirItemFormula));
         barra.add(botao("Ver ficha de custo", () -> {
             Produto p = lstProdutos.getSelectedValue();
-            abas.setSelectedIndex(3);
+            irPara(ABA_FICHA);
             if (p != null) selecionarFicha(p.id);
         }));
         lblProduto.setBorder(new EmptyBorder(6, 8, 6, 8));
@@ -1024,6 +1037,276 @@ public class ModuloManufatura extends JFrame {
         mParam.setRowCount(0);
         for (Map.Entry<String, Object[]> e : repo.parametros().entrySet()) {
             mParam.addRow(new Object[]{e.getValue()[1], n4((Double) e.getValue()[0]), e.getKey()});
+        }
+    }
+
+    // =====================================================================
+    // FÁBRICA (caldeira e tanques) - desenho + ações por clique
+    // =====================================================================
+    private final FabricaRepository fab = new FabricaRepository();
+    private PainelFabrica painelFabrica;
+    private List<FabricaRepository.Equipamento> listaEquip;
+    private final JLabel lblFabrica = new JLabel(" ");
+
+    private JComponent criarFabrica() {
+        painelFabrica = new PainelFabrica(this::acoesEquipamento);
+        JPanel barra = barra();
+        barra.add(botao("Atualizar", this::recarregarAbaAtual));
+        barra.add(botao("Novo equipamento", () -> editarEquipamento(null)));
+        barra.add(botao("Equipamentos (cadastro)", this::listaEquipamentos));
+        barra.add(botao("Histórico de um lote", this::historicoLote));
+        lblFabrica.setBorder(new EmptyBorder(0, 12, 0, 0));
+        barra.add(lblFabrica);
+        JScrollPane sp = new JScrollPane(painelFabrica);
+        sp.getVerticalScrollBar().setUnitIncrement(16);
+        sp.setBorder(BorderFactory.createEmptyBorder());
+        // atualiza sozinho a cada 30 s enquanto a aba está aberta (outros computadores podem mexer)
+        new Timer(30000, e -> {
+            if (painelFabrica.isShowing()) recarregarAbaAtual();
+        }).start();
+        return comBarra(barra, sp);
+    }
+
+    private void carregarFabrica() throws Exception {
+        listaEquip = fab.listar(false);
+        painelFabrica.setEquipamentos(listaEquip);
+        int uso = 0, livre = 0, limp = 0;
+        for (FabricaRepository.Equipamento e : listaEquip) {
+            if (!e.ativo) continue;
+            if (e.emUso()) uso++;
+            else if (FabricaRepository.LIVRE.equals(e.status)) livre++;
+            else if (FabricaRepository.LIMPEZA.equals(e.status)) limp++;
+        }
+        lblFabrica.setText("<html>Em uso: <b>" + uso + "</b> · Livres: <b>" + livre + "</b> · Em limpeza: <b>" + limp
+                + "</b> · atualizado " + new SimpleDateFormat("HH:mm:ss").format(new Date())
+                + " · <i>clique no equipamento para as ações</i></html>");
+    }
+
+    /** Menu de ações conforme a situação do equipamento clicado. */
+    private void acoesEquipamento(FabricaRepository.Equipamento e, Component origem, int x, int y) {
+        JPopupMenu m = new JPopupMenu();
+        JMenuItem titulo = new JMenuItem(e.codigo + " - " + e.nome + "  (" + FabricaRepository.nomeStatus(e.status) + ")");
+        titulo.setEnabled(false);
+        m.add(titulo);
+        m.addSeparator();
+        switch (e.status) {
+            case FabricaRepository.LIVRE:
+                m.add(menuItem(FabricaRepository.CALDEIRA.equals(e.tipo) ? "Iniciar batelada (colocar lote)" : "Colocar lote em produção",
+                        () -> alocarLote(e)));
+                m.add(menuItem("Receber de outro equipamento (transferência)", () -> receberTransferencia(e)));
+                m.add(menuItem("Entrar em manutenção", () -> fabAcao(() -> fab.manutencao(e.id, true, usuario, pedirObs("Motivo da manutenção")))));
+                break;
+            case FabricaRepository.EM_USO:
+                m.add(menuItem("Transferir lote para outro equipamento", () -> transferirDe(e)));
+                m.add(menuItem(FabricaRepository.CALDEIRA.equals(e.tipo) ? "Fim da batelada (esvaziar → limpeza)"
+                        : "Esvaziar (envase / fim da etapa → limpeza)", () -> {
+                    if (JOptionPane.showConfirmDialog(this, "Esvaziar " + e.codigo + " (lote " + e.loteNumero + ")?\nO equipamento vai para LIMPEZA.",
+                            "Fábrica", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION)
+                        fabAcao(() -> fab.esvaziar(e.id, usuario, pedirObs("Observação (opcional)")));
+                }));
+                m.add(menuItem("Registrar temperatura", () -> {
+                    String t = JOptionPane.showInputDialog(this, "Temperatura atual de " + e.codigo + " (°C):",
+                            e.temperatura == null ? "" : n2(e.temperatura));
+                    if (t != null && !t.trim().isEmpty()) fabAcao(() -> fab.temperatura(e.id, num(t), usuario));
+                }));
+                m.add(menuItem("Ver o lote " + e.loteNumero, () -> {
+                    try { detalhesLote(repo.lote(e.loteId)); } catch (Exception ex) { erro(ex); }
+                }));
+                break;
+            case FabricaRepository.LIMPEZA:
+                m.add(menuItem("Limpeza / sanitização concluída (fica livre)",
+                        () -> fabAcao(() -> fab.limpezaConcluida(e.id, usuario, pedirObs("Produto / observação da limpeza (opcional)")))));
+                m.add(menuItem("Entrar em manutenção", () -> fabAcao(() -> fab.manutencao(e.id, true, usuario, pedirObs("Motivo da manutenção")))));
+                break;
+            case FabricaRepository.MANUTENCAO:
+                m.add(menuItem("Manutenção concluída (fica livre)",
+                        () -> fabAcao(() -> fab.manutencao(e.id, false, usuario, pedirObs("Serviço feito (opcional)")))));
+                break;
+            default: break;
+        }
+        m.addSeparator();
+        m.add(menuItem("Histórico do equipamento", () -> mostrarHistorico("Histórico - " + e.codigo, e.id, 0)));
+        m.add(menuItem("Alterar cadastro", () -> editarEquipamento(e)));
+        m.show(origem, x, y);
+    }
+
+    private interface AcaoBanco { void executar() throws Exception; }
+
+    private void fabAcao(AcaoBanco a) {
+        try {
+            a.executar();
+            carregarFabrica();
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    private static JMenuItem menuItem(String texto, Runnable r) {
+        JMenuItem i = new JMenuItem(texto);
+        i.addActionListener(ev -> r.run());
+        return i;
+    }
+
+    private String pedirObs(String pergunta) {
+        String s = JOptionPane.showInputDialog(this, pergunta, "Fábrica", JOptionPane.PLAIN_MESSAGE);
+        return s == null ? "" : s.trim();
+    }
+
+    private void alocarLote(FabricaRepository.Equipamento e) {
+        try {
+            List<Lote> lotes = repo.lotes(ManufaturaRepository.PRODUCAO);
+            if (lotes.isEmpty()) {
+                aviso("Nenhum lote em produção. Abra um lote em \"Lotes de Fabricação\" (ele dá baixa nos insumos).");
+                return;
+            }
+            JComboBox<String> cb = new JComboBox<>();
+            for (Lote l : lotes) cb.addItem(l.numero + " - " + l.produto + " (" + n3(l.volumePrevisto) + " L)");
+            JTextField vol = new JTextField(n3(Math.min(lotes.get(0).volumePrevisto, e.capacidade)), 8);
+            cb.addActionListener(ev -> vol.setText(n3(Math.min(lotes.get(cb.getSelectedIndex()).volumePrevisto, e.capacidade))));
+            JTextField obs = new JTextField(25);
+            if (JOptionPane.showConfirmDialog(this, formulario(new String[]{"Equipamento", "Lote em produção", "Volume (L)", "Observação"},
+                            new JComponent[]{new JLabel(e.toString()), cb, vol, obs}),
+                    FabricaRepository.CALDEIRA.equals(e.tipo) ? "Iniciar batelada" : "Colocar lote", JOptionPane.OK_CANCEL_OPTION,
+                    JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
+            Lote l = lotes.get(cb.getSelectedIndex());
+            fabAcao(() -> fab.alocar(e.id, l.id, num(vol.getText()), usuario, obs.getText()));
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    /** Escolhe o destino LIVRE para o lote que está em "origem". */
+    private void transferirDe(FabricaRepository.Equipamento origem) {
+        List<FabricaRepository.Equipamento> livres = new java.util.ArrayList<>();
+        for (FabricaRepository.Equipamento x : listaEquip) if (x.ativo && FabricaRepository.LIVRE.equals(x.status)) livres.add(x);
+        if (livres.isEmpty()) {
+            aviso("Nenhum equipamento livre (os que estão em limpeza precisam da \"Limpeza concluída\").");
+            return;
+        }
+        // sugere o próximo tipo do processo
+        int sugerido = 0;
+        int ordemOrigem = java.util.Arrays.asList(FabricaRepository.TIPOS).indexOf(origem.tipo);
+        for (int i = 0; i < livres.size(); i++) {
+            if (java.util.Arrays.asList(FabricaRepository.TIPOS).indexOf(livres.get(i).tipo) > ordemOrigem) { sugerido = i; break; }
+        }
+        JComboBox<FabricaRepository.Equipamento> cb = new JComboBox<>(livres.toArray(new FabricaRepository.Equipamento[0]));
+        cb.setSelectedIndex(sugerido);
+        JTextField vol = new JTextField(n3(origem.volume), 8), obs = new JTextField(25);
+        if (JOptionPane.showConfirmDialog(this, formulario(new String[]{"De", "Lote", "Para", "Volume transferido (L)", "Observação"},
+                        new JComponent[]{new JLabel(origem.toString()), new JLabel(origem.loteNumero + " - " + origem.produto), cb, vol, obs}),
+                "Transferir lote", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
+        FabricaRepository.Equipamento d = (FabricaRepository.Equipamento) cb.getSelectedItem();
+        fabAcao(() -> fab.transferir(origem.id, d.id, num(vol.getText()), usuario, obs.getText()));
+    }
+
+    /** Clicou num equipamento LIVRE: escolhe de onde vem o lote. */
+    private void receberTransferencia(FabricaRepository.Equipamento destino) {
+        List<FabricaRepository.Equipamento> ocupados = new java.util.ArrayList<>();
+        for (FabricaRepository.Equipamento x : listaEquip) if (x.ativo && x.emUso()) ocupados.add(x);
+        if (ocupados.isEmpty()) {
+            aviso("Nenhum equipamento com lote para transferir.");
+            return;
+        }
+        JComboBox<String> cb = new JComboBox<>();
+        for (FabricaRepository.Equipamento x : ocupados) cb.addItem(x.codigo + " - lote " + x.loteNumero + " (" + x.produto + ", " + n3(x.volume) + " L)");
+        JTextField vol = new JTextField(n3(Math.min(ocupados.get(0).volume, destino.capacidade)), 8), obs = new JTextField(25);
+        cb.addActionListener(ev -> vol.setText(n3(Math.min(ocupados.get(cb.getSelectedIndex()).volume, destino.capacidade))));
+        if (JOptionPane.showConfirmDialog(this, formulario(new String[]{"Para", "Vem de", "Volume (L)", "Observação"},
+                        new JComponent[]{new JLabel(destino.toString()), cb, vol, obs}),
+                "Receber lote", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
+        FabricaRepository.Equipamento o = ocupados.get(cb.getSelectedIndex());
+        fabAcao(() -> fab.transferir(o.id, destino.id, num(vol.getText()), usuario, obs.getText()));
+    }
+
+    private void editarEquipamento(FabricaRepository.Equipamento atual) {
+        FabricaRepository.Equipamento e = atual == null ? new FabricaRepository.Equipamento() : atual;
+        JTextField cod = new JTextField(e.codigo, 10), nome = new JTextField(e.nome, 25), cap = new JTextField(n3(e.capacidade), 8),
+                ordem = new JTextField(String.valueOf(e.ordem), 5), obs = new JTextField(e.obs, 25);
+        JComboBox<String> tipo = new JComboBox<>(FabricaRepository.TIPOS);
+        tipo.setSelectedItem(e.tipo);
+        JCheckBox ativo = new JCheckBox("Ativo (aparece no desenho)", e.ativo);
+        if (JOptionPane.showConfirmDialog(this, formulario(new String[]{"Código (ex.: FT-04)", "Nome", "Tipo / etapa", "Capacidade (L)",
+                                "Ordem na coluna", "Observação", ""},
+                        new JComponent[]{cod, nome, tipo, cap, ordem, obs, ativo}),
+                atual == null ? "Novo equipamento" : "Alterar equipamento", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
+                != JOptionPane.OK_OPTION) return;
+        try {
+            e.codigo = cod.getText();
+            e.nome = nome.getText();
+            e.tipo = (String) tipo.getSelectedItem();
+            e.capacidade = num(cap.getText());
+            e.ordem = (int) num(ordem.getText());
+            e.obs = obs.getText();
+            e.ativo = ativo.isSelected();
+            fab.salvar(e);
+            carregarFabrica();
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    private void listaEquipamentos() {
+        try {
+            DefaultTableModel m = modelo("Código", "Nome", "Tipo", "Capacidade (L)", "Situação", "Lote", "Desde", "Ativo");
+            List<FabricaRepository.Equipamento> l = fab.listar(false);
+            for (FabricaRepository.Equipamento e : l) {
+                m.addRow(new Object[]{e.codigo, e.nome, FabricaRepository.nomeTipo(e.tipo), n3(e.capacidade),
+                        FabricaRepository.nomeStatus(e.status), e.loteNumero, dh(e.desde), e.ativo ? "Sim" : "Não"});
+            }
+            JTable t = tabela(m);
+            JScrollPane sp = new JScrollPane(t);
+            sp.setPreferredSize(new Dimension(850, 320));
+            Object[] op = {"Alterar o selecionado", "Fechar"};
+            int r = JOptionPane.showOptionDialog(this, sp, "Equipamentos da fábrica", JOptionPane.DEFAULT_OPTION,
+                    JOptionPane.PLAIN_MESSAGE, null, op, op[1]);
+            if (r == 0 && t.getSelectedRow() >= 0) editarEquipamento(l.get(t.convertRowIndexToModel(t.getSelectedRow())));
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    private void historicoLote() {
+        try {
+            List<Lote> lotes = repo.lotes(null);
+            if (lotes.isEmpty()) {
+                aviso("Nenhum lote ainda.");
+                return;
+            }
+            JComboBox<String> cb = new JComboBox<>();
+            for (Lote l : lotes) cb.addItem(l.numero + " - " + l.produto + " (" + l.status + ")");
+            if (JOptionPane.showConfirmDialog(this, cb, "Histórico do lote nos equipamentos", JOptionPane.OK_CANCEL_OPTION,
+                    JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
+            Lote l = lotes.get(cb.getSelectedIndex());
+            mostrarHistorico("Lote " + l.numero + " nos equipamentos", 0, l.id);
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    private void mostrarHistorico(String titulo, int equipamentoId, int loteId) {
+        try {
+            DefaultTableModel m = modelo("Data", "Equipamento", "Lote", "Ação", "Volume (L)", "Temp. (°C)", "Usuário", "Obs");
+            for (Object[] o : fab.historico(equipamentoId, loteId)) {
+                m.addRow(new Object[]{DH.format((Date) o[0]), o[1], o[2], nomeAcao((String) o[3]),
+                        o[4] == null ? "" : n3((Double) o[4]), o[5] == null ? "" : n2((Double) o[5]), o[6], o[7]});
+            }
+            JScrollPane sp = new JScrollPane(tabela(m));
+            sp.setPreferredSize(new Dimension(950, 380));
+            JOptionPane.showMessageDialog(this, sp, titulo, JOptionPane.PLAIN_MESSAGE);
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    private static String nomeAcao(String a) {
+        switch (a == null ? "" : a) {
+            case "ENTRADA": return "Entrou o lote";
+            case "SAIDA": return "Saiu o lote";
+            case "LIMPEZA_OK": return "Limpeza concluída";
+            case "MANUTENCAO": return "Entrou em manutenção";
+            case "MANUTENCAO_OK": return "Manutenção concluída";
+            case "TEMPERATURA": return "Temperatura";
+            default: return a;
         }
     }
 

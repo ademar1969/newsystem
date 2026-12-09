@@ -191,6 +191,7 @@ public class ManufaturaRepository {
                     + " PRIMARY KEY (id_nota_entrada, n_item))");
         }
         popularDadosIniciais(c);
+        FabricaRepository.garantir(c);   // caldeira e tanques
         estruturaOk = true;
     }
 
@@ -1049,6 +1050,7 @@ public class ManufaturaRepository {
                     ps.setInt(14, loteId);
                     ps.executeUpdate();
                 }
+                FabricaRepository.liberarDoLote(c, loteId, usuario, "Lote " + l.numero + " foi para a quarentena");
                 c.commit();
                 return lote(c, loteId, false);
             } catch (SQLException e) {
@@ -1114,6 +1116,7 @@ public class ManufaturaRepository {
             ps.setString(6, PRODUCAO);
             ps.setString(7, QUARENTENA);
             if (ps.executeUpdate() == 0) throw new SQLException("O lote não está em produção nem em quarentena.");
+            FabricaRepository.liberarDoLote(c, loteId, autorizadoPor, "Lote reprovado: " + corta(motivo.trim(), 150));
         }
     }
 

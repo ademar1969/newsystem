@@ -81,14 +81,21 @@ final class ManufaturaIntegracao {
                         "usuario", l.usuario));
             }
 
-            Map<String, Object> dados = obj("insumos", insumos, "produtos", produtos, "lotes", lotes);
+            List<Object> equipamentos = new ArrayList<>();
+            for (manufatura.FabricaRepository.Equipamento e : new manufatura.FabricaRepository().listar(true)) {
+                equipamentos.add(obj("codigo", e.codigo, "nome", e.nome, "tipo", e.tipo, "status", e.status,
+                        "capacidade", e.capacidade, "volume", e.volume, "lote", e.loteNumero, "produto", e.produto,
+                        "desde", d(f, e.desde), "temperatura", e.temperatura));
+            }
+
+            Map<String, Object> dados = obj("insumos", insumos, "produtos", produtos, "lotes", lotes, "equipamentos", equipamentos);
             String hash = sha1(JsonInt.escrever(dados));
             if (hash.equals(svc.local().config(HASH))) return null;
             dados.put("geradoEm", f.format(new Date()));
             svc.integrador().enviarManufatura(dados);
             svc.local().gravarConfig(HASH, hash);
             return "Manufatura enviada para o Painel: " + insumos.size() + " insumo(s), " + produtos.size()
-                    + " produto(s), " + lotes.size() + " lote(s).";
+                    + " produto(s), " + lotes.size() + " lote(s), " + equipamentos.size() + " equipamento(s).";
         } catch (Exception e) {
             String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             if (m.contains("desconhecida")) return null;   // Painel antigo (antes da 1.17.0): sem a tela Manufatura
