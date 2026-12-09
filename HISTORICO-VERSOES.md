@@ -9,6 +9,10 @@ A cada entrega: suba o número em `Versao.java` (e no `<version>` do `pom.xml`) 
 
 ---
 
+## 1.33.0 — 09/12/2026
+
+- Inventário feito no Painel de Gestão (menu Inventário, só administrador) e aplicado pelo Agente de Integração: estoque = contagem, ficha Kardex INVENTÁRIO (autorizado por PAINEL: usuário), saldo de volta no Painel. Produto inexistente na loja ou controlado por unidade não é ajustado. Não aplica duas vezes; pendências terminam no ciclo seguinte. Requer Painel 1.16.0.
+
 ## 1.32.0 — 07/12/2026
 
 - **Tela de Vendas – nova coluna "Desconto (R$ ou %)"** nos itens do pedido (fica antes do Subtotal): digite o valor (ex.: **5,00**) ou a porcentagem (ex.: **10%**). O subtotal do item e o total do pedido já saem com o desconto.
