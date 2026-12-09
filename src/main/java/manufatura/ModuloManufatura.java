@@ -45,7 +45,7 @@ public class ModuloManufatura extends JFrame {
     private final JLabel lblResumo = new JLabel();
     // insumos
     private final DefaultTableModel mInsumos = modelo("Código", "Descrição", "Categoria", "Un", "Custo médio (R$)",
-            "Estoque", "Mínimo", "Fornecedor", "Ativo");
+            "Estoque", "Mínimo", "Fornecedor", "Produto do sistema (notas)", "Ativo");
     private final JTable tInsumos = tabela(mInsumos);
     private List<Insumo> listaInsumos;
     private final JTextField txtFiltroInsumo = new JTextField(20);
@@ -224,6 +224,8 @@ public class ModuloManufatura extends JFrame {
         barra.add(botao("Entrada (compra)", () -> movimentarInsumo("ENTRADA")));
         barra.add(botao("Ajuste +/-", () -> movimentarInsumo("AJUSTE")));
         barra.add(botao("Inventário", () -> movimentarInsumo("INVENTARIO")));
+        barra.add(new JSeparator(SwingConstants.VERTICAL));
+        barra.add(botao("Importar das notas de entrada", this::importarNotas));
 
         tInsumos.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) carregarMovimentosInsumo();
@@ -250,7 +252,8 @@ public class ModuloManufatura extends JFrame {
         mInsumos.setRowCount(0);
         for (Insumo i : listaInsumos) {
             mInsumos.addRow(new Object[]{i.codigo, i.descricao, i.categoria, i.unidade, n4(i.custoUnitario), n3(i.estoque),
-                    n3(i.estoqueMinimo), i.fornecedor, i.ativo ? "Sim" : "Não"});
+                    n3(i.estoqueMinimo), i.fornecedor, i.controleProduto == null ? "" : i.controleProduto + " - "
+                    + i.descricaoProdutoSistema + (i.fatorNota != 1 ? "  (x " + n4(i.fatorNota) + ")" : ""), i.ativo ? "Sim" : "Não"});
         }
         mMovInsumo.setRowCount(0);
     }
@@ -286,10 +289,34 @@ public class ModuloManufatura extends JFrame {
         JComboBox<String> cat = new JComboBox<>(ManufaturaRepository.CATEGORIAS);
         cat.setSelectedItem(i.categoria);
         JCheckBox ativo = new JCheckBox("Ativo", i.ativo);
+        final Integer[] controle = {i.controleProduto};
+        JLabel lblSist = new JLabel(i.controleProduto == null ? "(nenhum)" : i.controleProduto + " - " + i.descricaoProdutoSistema);
+        JButton escolher = new JButton("Escolher...");
+        JButton desligar = new JButton("Desligar");
+        escolher.addActionListener(e -> {
+            estoque.EstoqueMateriaisRepository.Produto v = escolherProdutoVenda();
+            if (v != null) {
+                controle[0] = v.controle;
+                lblSist.setText(v.controle + " - " + v.descricao + "  (" + v.unidade + ")");
+                if (desc.getText().trim().isEmpty()) desc.setText(v.descricao);
+            }
+        });
+        desligar.addActionListener(e -> {
+            controle[0] = null;
+            lblSist.setText("(nenhum)");
+        });
+        JPanel sist = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        sist.add(lblSist);
+        sist.add(escolher);
+        sist.add(desligar);
+        JTextField fator = new JTextField(n4(i.fatorNota), 8);
         JPanel f = formulario(new String[]{"Código", "Descrição", "Categoria", "Unidade (KG, G, L, M3, UN)",
-                        "Custo unitário (R$)", "Estoque mínimo", "Fornecedor", ""},
-                new JComponent[]{cod, desc, cat, un, custo, min, forn, ativo});
-        if (atual == null) f.add(new JLabel("<html><i>O estoque começa em zero: use Entrada (compra) depois de gravar.</i></html>"));
+                        "Custo unitário (R$)", "Estoque mínimo", "Fornecedor",
+                        "Produto do sistema (chega pelas notas de entrada)",
+                        "Fator: quanto do insumo vem em 1 unidade do produto (saco 25 KG = 25)", ""},
+                new JComponent[]{cod, desc, cat, un, custo, min, forn, sist, fator, ativo});
+        if (atual == null) f.add(new JLabel("<html><i>O estoque começa em zero: use \"Importar das notas de entrada\" "
+                + "ou Entrada (compra) depois de gravar.</i></html>"));
         if (JOptionPane.showConfirmDialog(this, f, atual == null ? "Novo insumo" : "Alterar insumo",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
         try {
@@ -301,8 +328,60 @@ public class ModuloManufatura extends JFrame {
             i.estoqueMinimo = num(min.getText());
             i.fornecedor = forn.getText();
             i.ativo = ativo.isSelected();
+            i.controleProduto = controle[0];
+            i.fatorNota = num(fator.getText());
+            if (i.fatorNota <= 0) throw new Exception("O fator deve ser maior que zero (1 quando a unidade é a mesma).");
             repo.salvarInsumo(i);
             carregarInsumos();
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    /**
+     * Traz para o estoque de insumos os itens das notas de entrada do sistema (Entrada de NF-e) cujo produto
+     * está ligado a um insumo. O item sai do estoque de venda (Kardex) para não contar duas vezes.
+     */
+    private void importarNotas() {
+        try {
+            List<ManufaturaRepository.ItemNota> itens = repo.itensNotasPendentes();
+            if (itens.isEmpty()) {
+                info("Nenhum item de nota de entrada para importar.\n\nPara as notas aparecerem aqui, ligue cada insumo ao "
+                        + "produto do sistema (Alterar insumo > Produto do sistema). Depois, todo item desses produtos "
+                        + "lançado na Entrada de NF-e fica disponível para importar.");
+                return;
+            }
+            DefaultTableModel m = new DefaultTableModel(new Object[]{"Importar", "Entrada", "NF", "Fornecedor",
+                    "Item da nota", "Qtd. nota", "Custo nota (R$)", "→ Insumo", "Qtd. insumo", "Custo insumo (R$)"}, 0) {
+                @Override public Class<?> getColumnClass(int c) { return c == 0 ? Boolean.class : String.class; }
+                @Override public boolean isCellEditable(int r, int c) { return c == 0; }
+            };
+            for (ManufaturaRepository.ItemNota it : itens) {
+                m.addRow(new Object[]{Boolean.TRUE, dh(it.dataEntrada), it.numero, it.fornecedor, it.descricao,
+                        n3(it.qtdNota), n4(it.custoNota), it.insumo, n3(it.qtdInsumo()) + " " + it.unidadeInsumo,
+                        n4(it.custoInsumo())});
+            }
+            JTable t = new JTable(m);
+            t.setRowHeight(24);
+            t.getColumnModel().getColumn(0).setMaxWidth(70);
+            t.getColumnModel().getColumn(4).setPreferredWidth(260);
+            JScrollPane sp = new JScrollPane(t);
+            sp.setPreferredSize(new Dimension(1100, 380));
+            JPanel p = new JPanel(new BorderLayout(0, 8));
+            p.add(new JLabel("<html>Itens das notas de entrada dos produtos ligados a insumos. Os marcados <b>entram no estoque "
+                    + "de insumos</b> (com o custo da nota, atualizando o custo médio) e <b>saem do estoque de venda</b> do "
+                    + "produto (ficha Kardex: Transferido para a Manufatura). Cada item só é importado uma vez.</html>"),
+                    BorderLayout.NORTH);
+            p.add(sp, BorderLayout.CENTER);
+            if (JOptionPane.showConfirmDialog(this, p, "Importar das notas de entrada", JOptionPane.OK_CANCEL_OPTION,
+                    JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
+            if (t.isEditing()) t.getCellEditor().stopCellEditing();
+            List<ManufaturaRepository.ItemNota> escolhidos = new java.util.ArrayList<>();
+            for (int r = 0; r < m.getRowCount(); r++) if (Boolean.TRUE.equals(m.getValueAt(r, 0))) escolhidos.add(itens.get(r));
+            if (escolhidos.isEmpty()) return;
+            int n = repo.importarItensNota(escolhidos, usuario, administrador);
+            carregarInsumos();
+            info(n + " item(ns) de nota importado(s) para o estoque de insumos.");
         } catch (Exception ex) {
             erro(ex);
         }

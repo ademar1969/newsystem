@@ -427,6 +427,36 @@ public class EstoqueMateriaisRepository {
         return new double[]{p.saldo, Kardex.arred(p.saldo + delta)};
     }
 
+    /**
+     * 1.34.0: baixa do produto de venda cujo item de nota de entrada foi passado para o estoque de insumos da
+     * Manufatura (evita contar o mesmo malte duas vezes), DENTRO da transacao de quem chama.
+     * Produto controlado por unidade nao e baixado (retorna null).
+     *
+     * @return {saldo antes, saldo depois}
+     */
+    public double[] saidaParaManufatura(Connection c, int controle, double quantidade, String documento, String usuario,
+                                        String autorizadoPor, String motivo) throws Exception {
+        if (quantidade <= 0) return null;
+        Produto p = buscar(c, controle, true);
+        if (p == null || p.controlaUnidades) return null;
+        double delta = -Kardex.arred(quantidade);
+        Set<String> cols = TabelasEstoque.colunasEstoque(c);
+        StringBuilder set = new StringBuilder();
+        for (String col : cols) {
+            if (set.length() > 0) set.append(", ");
+            set.append(col).append(" = COALESCE(").append(col).append(",0) + ?");
+        }
+        try (PreparedStatement ps = c.prepareStatement("UPDATE produtos SET " + set + " WHERE controle = ?")) {
+            int i = 1;
+            for (int k = 0; k < cols.size(); k++) ps.setDouble(i++, delta);
+            ps.setInt(i, controle);
+            ps.executeUpdate();
+        }
+        Kardex.registrarOuFalhar(c, controle, delta, Kardex.TRANSF_MANUFATURA, Kardex.info()
+                .doc(documento).usuario(usuario).autorizado(autorizadoPor).motivo(motivo).origem("Manufatura"));
+        return new double[]{p.saldo, Kardex.arred(p.saldo + delta)};
+    }
+
     /** Quantidade com sinal: + entrada, - saida; inventario = contagem - saldo. */
     public static double calcularDelta(Operacao op, double valor, double saldo) {
         if (op == Operacao.INVENTARIO) return Kardex.arred(valor - saldo);

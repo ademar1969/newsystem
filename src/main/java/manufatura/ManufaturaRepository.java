@@ -54,6 +54,9 @@ public class ManufaturaRepository {
     public static class Insumo {
         public int id;
         public String codigo = "", descricao = "", categoria = "OUTROS", unidade = "KG", fornecedor = "";
+        public Integer controleProduto;          // produto do sistema que chega pelas notas de entrada
+        public String descricaoProdutoSistema = "";
+        public double fatorNota = 1;             // quantidade do insumo por unidade do produto (ex.: saco 25 KG = 25)
         public double custoUnitario, estoque, estoqueMinimo;
         public boolean ativo = true;
 
@@ -165,9 +168,25 @@ public class ManufaturaRepository {
             st.execute("CREATE TABLE IF NOT EXISTS fab_lote_insumo ("
                     + " lote_id INT NOT NULL, insumo_id INT NOT NULL, quantidade DECIMAL(15,4) NOT NULL,"
                     + " custo_unitario DECIMAL(15,4) NOT NULL, PRIMARY KEY (lote_id, insumo_id))");
+            // insumo ligado ao produto do sistema (notas de entrada) e itens de nota ja importados
+            adicionarColuna(c, st, "fab_insumo", "controle_produto", "INT NULL");
+            adicionarColuna(c, st, "fab_insumo", "fator_nota", "DECIMAL(15,4) NOT NULL DEFAULT 1");
+            st.execute("CREATE TABLE IF NOT EXISTS fab_insumo_nota ("
+                    + " id_nota_entrada INT NOT NULL, n_item INT NOT NULL, insumo_id INT NOT NULL,"
+                    + " quantidade DECIMAL(15,3) NOT NULL, custo_unitario DECIMAL(15,4) NOT NULL,"
+                    + " data_hora DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, usuario VARCHAR(60) NULL,"
+                    + " PRIMARY KEY (id_nota_entrada, n_item))");
         }
         popularDadosIniciais(c);
         estruturaOk = true;
+    }
+
+    private static void adicionarColuna(Connection c, Statement st, String tabela, String coluna, String tipo)
+            throws SQLException {
+        try (ResultSet rs = c.getMetaData().getColumns(c.getCatalog(), null, tabela, coluna)) {
+            if (rs.next()) return;
+        }
+        st.execute("ALTER TABLE " + tabela + " ADD COLUMN " + coluna + " " + tipo);
     }
 
     /** Parâmetros de custo e a fórmula básica de cerveja (malte, lúpulo, fermento e água), só se estiver vazio. */
@@ -298,9 +317,11 @@ public class ManufaturaRepository {
     public List<Insumo> insumos(String filtro, boolean soAtivos) throws SQLException {
         List<Insumo> l = new ArrayList<>();
         String f = filtro == null ? "" : filtro.trim();
-        try (Connection c = conexao(); PreparedStatement ps = c.prepareStatement("SELECT * FROM fab_insumo WHERE 1=1"
-                + (soAtivos ? " AND ativo = 1" : "") + (f.isEmpty() ? "" : " AND (descricao LIKE ? OR codigo LIKE ? OR categoria LIKE ?)")
-                + " ORDER BY categoria, descricao")) {
+        try (Connection c = conexao(); PreparedStatement ps = c.prepareStatement("SELECT f.*, p.descricao AS desc_sistema FROM fab_insumo f"
+                + " LEFT JOIN produtos p ON p.controle = f.controle_produto WHERE 1=1"
+                + (soAtivos ? " AND f.ativo = 1" : "")
+                + (f.isEmpty() ? "" : " AND (f.descricao LIKE ? OR f.codigo LIKE ? OR f.categoria LIKE ?)")
+                + " ORDER BY f.categoria, f.descricao")) {
             if (!f.isEmpty()) {
                 ps.setString(1, "%" + f + "%");
                 ps.setString(2, "%" + f + "%");
@@ -325,6 +346,10 @@ public class ManufaturaRepository {
         i.estoqueMinimo = rs.getDouble("estoque_minimo");
         i.fornecedor = nv(rs.getString("fornecedor"));
         i.ativo = rs.getInt("ativo") == 1;
+        int cp = rs.getInt("controle_produto");
+        i.controleProduto = rs.wasNull() ? null : cp;
+        i.fatorNota = rs.getDouble("fator_nota") > 0 ? rs.getDouble("fator_nota") : 1;
+        try { i.descricaoProdutoSistema = nv(rs.getString("desc_sistema")); } catch (SQLException semJoin) { }
         return i;
     }
 
@@ -334,7 +359,7 @@ public class ManufaturaRepository {
         try (Connection c = conexao()) {
             if (i.id == 0) {
                 try (PreparedStatement ps = c.prepareStatement("INSERT INTO fab_insumo (codigo, descricao, categoria, unidade,"
-                        + " custo_unitario, estoque_minimo, fornecedor, ativo) VALUES (?,?,?,?,?,?,?,?)",
+                        + " custo_unitario, estoque_minimo, fornecedor, ativo, controle_produto, fator_nota) VALUES (?,?,?,?,?,?,?,?,?,?)",
                         Statement.RETURN_GENERATED_KEYS)) {
                     preencherInsumo(ps, i);
                     ps.executeUpdate();
@@ -342,9 +367,9 @@ public class ManufaturaRepository {
                 }
             } else {
                 try (PreparedStatement ps = c.prepareStatement("UPDATE fab_insumo SET codigo=?, descricao=?, categoria=?,"
-                        + " unidade=?, custo_unitario=?, estoque_minimo=?, fornecedor=?, ativo=? WHERE id=?")) {
+                        + " unidade=?, custo_unitario=?, estoque_minimo=?, fornecedor=?, ativo=?, controle_produto=?, fator_nota=? WHERE id=?")) {
                     preencherInsumo(ps, i);
-                    ps.setInt(9, i.id);
+                    ps.setInt(11, i.id);
                     ps.executeUpdate();
                 }
             }
@@ -361,6 +386,8 @@ public class ManufaturaRepository {
         ps.setDouble(6, i.estoqueMinimo);
         ps.setString(7, i.fornecedor.trim());
         ps.setInt(8, i.ativo ? 1 : 0);
+        if (i.controleProduto == null) ps.setNull(9, java.sql.Types.INTEGER); else ps.setInt(9, i.controleProduto);
+        ps.setDouble(10, i.fatorNota > 0 ? i.fatorNota : 1);
     }
 
     /**
@@ -433,6 +460,115 @@ public class ManufaturaRepository {
             ps.setString(9, corta(usuario, 60));
             ps.setString(10, corta(obs, 200));
             ps.executeUpdate();
+        }
+    }
+
+    // =====================================================================
+    // NOTAS DE ENTRADA DO SISTEMA -> ESTOQUE DE INSUMOS
+    // =====================================================================
+    /** Item de nota de entrada (Entrada de NF-e do NewSystem) de um produto ligado a um insumo. */
+    public static class ItemNota {
+        public int idNota, nItem, insumoId, controle;
+        public String numero = "", fornecedor = "", descricao = "", insumo = "", unidadeInsumo = "";
+        public Date dataEntrada;
+        public double qtdNota, custoNota, fator = 1;
+
+        public double qtdInsumo() { return arred3(qtdNota * fator); }
+
+        public double custoInsumo() { return fator > 0 ? round(custoNota / fator, 4) : custoNota; }
+    }
+
+    /** Itens das notas de entrada ainda não importados, dos produtos ligados a algum insumo (mais novos primeiro). */
+    public List<ItemNota> itensNotasPendentes() throws SQLException {
+        List<ItemNota> l = new ArrayList<>();
+        try (Connection c = conexao(); PreparedStatement ps = c.prepareStatement("SELECT i.ID_NOTA_ENTRADA, i.N_ITEM,"
+                + " n.NUMERO, n.NOME_FORNECEDOR, n.DATA_ENTRADA, i.DESCRICAO, i.QTD_ESTOQUE, i.CUSTO_UNITARIO,"
+                + " i.ID_PRODUTO, f.id, f.descricao, f.unidade, f.fator_nota"
+                + " FROM notas_entrada_itens i JOIN notas_entrada n ON n.ID_NOTA_ENTRADA = i.ID_NOTA_ENTRADA"
+                + " JOIN fab_insumo f ON f.controle_produto = i.ID_PRODUTO AND f.ativo = 1"
+                + " LEFT JOIN fab_insumo_nota x ON x.id_nota_entrada = i.ID_NOTA_ENTRADA AND x.n_item = i.N_ITEM"
+                + " WHERE x.id_nota_entrada IS NULL AND COALESCE(i.ACAO,'') <> 'IGNORAR' AND i.QTD_ESTOQUE > 0"
+                + " ORDER BY n.DATA_ENTRADA DESC, i.ID_NOTA_ENTRADA DESC, i.N_ITEM LIMIT 500")) {
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    ItemNota it = new ItemNota();
+                    it.idNota = rs.getInt(1);
+                    it.nItem = rs.getInt(2);
+                    it.numero = nv(rs.getString(3));
+                    it.fornecedor = nv(rs.getString(4));
+                    it.dataEntrada = rs.getTimestamp(5);
+                    it.descricao = nv(rs.getString(6));
+                    it.qtdNota = rs.getDouble(7);
+                    it.custoNota = rs.getDouble(8);
+                    it.controle = rs.getInt(9);
+                    it.insumoId = rs.getInt(10);
+                    it.insumo = nv(rs.getString(11));
+                    it.unidadeInsumo = nv(rs.getString(12));
+                    it.fator = rs.getDouble(13) > 0 ? rs.getDouble(13) : 1;
+                    l.add(it);
+                }
+            }
+        } catch (SQLException e) {
+            // banco sem a Entrada de NF-e ainda (tabelas não criadas): nada a importar
+            if (e.getMessage() != null && e.getMessage().toLowerCase().contains("notas_entrada")) return l;
+            throw e;
+        }
+        return l;
+    }
+
+    /**
+     * Importa os itens escolhidos, numa transação só: entrada no insumo (quantidade x fator, custo da nota / fator,
+     * atualiza o custo médio), baixa do produto de venda (Kardex "Transferido para a Manufatura") e marca o item
+     * como importado (não entra duas vezes).
+     *
+     * @return quantidade de itens importados
+     */
+    public int importarItensNota(List<ItemNota> itens, String usuario, String autorizadoPor) throws Exception {
+        if (itens == null || itens.isEmpty()) return 0;
+        try (Connection c = conexao()) {
+            estoque.EstoqueMateriaisRepository.prepararEstrutura(c);   // DDL antes da transação
+            c.setAutoCommit(false);
+            try {
+                estoque.EstoqueMateriaisRepository est = new estoque.EstoqueMateriaisRepository();
+                int n = 0;
+                for (ItemNota it : itens) {
+                    try (PreparedStatement ps = c.prepareStatement("INSERT IGNORE INTO fab_insumo_nota (id_nota_entrada,"
+                            + " n_item, insumo_id, quantidade, custo_unitario, usuario) VALUES (?,?,?,?,?,?)")) {
+                        ps.setInt(1, it.idNota);
+                        ps.setInt(2, it.nItem);
+                        ps.setInt(3, it.insumoId);
+                        ps.setDouble(4, it.qtdInsumo());
+                        ps.setDouble(5, it.custoInsumo());
+                        ps.setString(6, corta(usuario, 60));
+                        if (ps.executeUpdate() == 0) continue;   // já importado por outro computador
+                    }
+                    Insumo i = travarInsumo(c, it.insumoId);
+                    double q = it.qtdInsumo(), custo = it.custoInsumo();
+                    double base = Math.max(i.estoque, 0);
+                    double medio = base + q > 0 ? (base * i.custoUnitario + q * custo) / (base + q) : custo;
+                    double novo = arred3(i.estoque + q);
+                    try (PreparedStatement ps = c.prepareStatement(
+                            "UPDATE fab_insumo SET estoque = ?, custo_unitario = ? WHERE id = ?")) {
+                        ps.setDouble(1, novo);
+                        ps.setDouble(2, round(medio, 4));
+                        ps.setInt(3, i.id);
+                        ps.executeUpdate();
+                    }
+                    String doc = "NF " + it.numero + " item " + it.nItem;
+                    movimentoInsumo(c, i.id, "ENTRADA_NOTA", q, custo, i.estoque, novo, doc, null, usuario,
+                            corta(it.fornecedor, 120));
+                    est.saidaParaManufatura(c, it.controle, it.qtdNota, doc + " -> insumo " + i.descricao, usuario,
+                            autorizadoPor, "Item da nota passado para o estoque de insumos da Manufatura");
+                    n++;
+                }
+                c.commit();
+                return n;
+            } catch (Exception e) {
+                c.rollback();
+                throw e;
+            } finally {
+                c.setAutoCommit(true);
+            }
         }
     }
 

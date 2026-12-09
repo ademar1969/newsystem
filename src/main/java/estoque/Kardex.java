@@ -61,6 +61,8 @@ public final class Kardex {
     public static final String FRACIONAMENTO_ENTRADA = "FRACION_ENTRADA";
     // 1.34.0: lote da Manufatura liberado da quarentena entra no estoque do produto acabado
     public static final String ENTRADA_PRODUCAO = "ENTRADA_PRODUCAO";
+    // 1.34.0: item de nota de entrada (malte, lúpulo...) passado para o estoque de insumos da Manufatura
+    public static final String TRANSF_MANUFATURA = "TRANSF_MANUFATURA";
 
     private static volatile boolean estruturaOk = false;
 
@@ -94,6 +96,7 @@ public final class Kardex {
             case FRACIONAMENTO_SAIDA: return "Fracionamento - saída da origem";
             case FRACIONAMENTO_ENTRADA: return "Fracionamento - entrada do produto origem";
             case ENTRADA_PRODUCAO: return "Entrada de produção (lote da Manufatura)";
+            case TRANSF_MANUFATURA: return "Transferido para a Manufatura (insumo)";
             default: return tipo;
         }
     }

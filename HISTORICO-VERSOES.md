@@ -13,6 +13,7 @@ A cada entrega: suba o número em `Versao.java` (e no `<version>` do `pom.xml`) 
 
 - Novo módulo **Manufatura** (fábrica de cerveja), em tela inteira, só para administradores: menu **Manufatura (PP)** e cartão **MAN** no Início.
   - **Insumos e estoque** próprios (malte, lúpulo, fermento, água, embalagens...): entrada com custo médio, ajuste, inventário e histórico.
+  - **Importar das notas de entrada**: cada insumo é ligado ao produto do sistema (com fator, ex.: saco 25 KG); os itens das notas lançadas na Entrada de NF-e entram no estoque de insumos com o custo da nota e saem do estoque de venda (Kardex "Transferido para a Manufatura"). Cada item é importado uma vez só.
   - **Produtos e fórmulas**: composição por lote e por etapa, rendimento, hora homem, kWh, dias de fermentação, maturação e quarentena e o produto de venda que recebe o estoque.
   - **Ficha de custo** (planilha detalhada, exporta para o Excel): insumos, mão de obra, energia elétrica, aluguel e despesas fixas rateados por litro, custo por litro e por unidade e preço sugerido.
   - **Lotes de fabricação** (baixa dos insumos) → **Quarentena** (custo real) → **Liberar** (entra no estoque do produto de venda, ficha Kardex "Entrada de produção") ou **Reprovar**.
