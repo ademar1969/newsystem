@@ -40,7 +40,7 @@ final class ManufaturaIntegracao {
             List<Object> insumos = new ArrayList<>();
             for (Insumo i : repo.insumos(null, false)) {
                 insumos.add(obj("codigo", i.codigo, "descricao", i.descricao, "categoria", i.categoria, "unidade", i.unidade,
-                        "custo", i.custoUnitario, "estoque", i.estoque, "minimo", i.estoqueMinimo, "fornecedor", i.fornecedor,
+                        "custo", i.custoUnitario, "ultimoCusto", i.ultimoCusto, "estoque", i.estoque, "minimo", i.estoqueMinimo, "fornecedor", i.fornecedor,
                         "produtoSistema", i.controleProduto == null ? "" : i.controleProduto + " - " + i.descricaoProdutoSistema,
                         "ativo", i.ativo));
             }
@@ -61,7 +61,7 @@ final class ManufaturaIntegracao {
                     m.put("ficha", obj("litros", fc.litrosProduzidos, "unidades", fc.unidades, "insumos", fc.insumos,
                             "maoDeObra", fc.maoDeObra, "energia", fc.energia, "aluguel", fc.aluguel, "fixos", fc.fixos,
                             "total", fc.total, "custoLitro", fc.custoLitro, "custoUnidade", fc.custoUnidade,
-                            "margem", fc.margemPct, "precoLitro", fc.precoSugeridoLitro, "precoUnidade", fc.precoSugeridoUnidade,
+                            "margem", fc.margemPct, "base", fc.ultimoPreco ? "ULTIMO" : "MEDIO", "precoLitro", fc.precoSugeridoLitro, "precoUnidade", fc.precoSugeridoUnidade,
                             "linhas", linhas));
                 } catch (Exception semFicha) {
                     m.put("ficha", null);

@@ -44,7 +44,7 @@ public class ModuloManufatura extends JFrame {
     // painel
     private final JLabel lblResumo = new JLabel();
     // insumos
-    private final DefaultTableModel mInsumos = modelo("Código", "Descrição", "Categoria", "Un", "Custo médio (R$)",
+    private final DefaultTableModel mInsumos = modelo("Código", "Descrição", "Categoria", "Un", "Custo médio (R$)", "Último preço (R$)",
             "Estoque", "Mínimo", "Fornecedor", "Produto do sistema (notas)", "Ativo");
     private final JTable tInsumos = tabela(mInsumos);
     private List<Insumo> listaInsumos;
@@ -62,6 +62,8 @@ public class ModuloManufatura extends JFrame {
     // ficha de custo
     private final JComboBox<Produto> cbFichaProduto = new JComboBox<>();
     private final JTextField txtFichaVolume = new JTextField(8);
+    private final JComboBox<String> cbFichaBase = new JComboBox<>(new String[]{"Padrão (Custos Indiretos)", "Custo médio",
+            "Último preço de compra"});
     private final DefaultTableModel mFicha = modelo("Grupo", "Descrição", "Un", "Quantidade", "Valor un. (R$)",
             "Total (R$)", "% do custo");
     private final JTable tFicha = tabela(mFicha);
@@ -251,7 +253,9 @@ public class ModuloManufatura extends JFrame {
         listaInsumos = repo.insumos(txtFiltroInsumo.getText(), false);
         mInsumos.setRowCount(0);
         for (Insumo i : listaInsumos) {
-            mInsumos.addRow(new Object[]{i.codigo, i.descricao, i.categoria, i.unidade, n4(i.custoUnitario), n3(i.estoque),
+            mInsumos.addRow(new Object[]{i.codigo, i.descricao, i.categoria, i.unidade, n4(i.custoUnitario),
+                    i.ultimoCusto > 0 ? n4(i.ultimoCusto) + (i.dataUltimoCusto == null ? "" : "  (" + D.format(i.dataUltimoCusto) + ")") : "",
+                    n3(i.estoque),
                     n3(i.estoqueMinimo), i.fornecedor, i.controleProduto == null ? "" : i.controleProduto + " - "
                     + i.descricaoProdutoSistema + (i.fatorNota != 1 ? "  (x " + n4(i.fatorNota) + ")" : ""), i.ativo ? "Sim" : "Não"});
         }
@@ -661,6 +665,9 @@ public class ModuloManufatura extends JFrame {
         barra.add(cbFichaProduto);
         barra.add(new JLabel("Volume do lote (L, vazio = padrão):"));
         barra.add(txtFichaVolume);
+        barra.add(new JLabel("Custo dos insumos:"));
+        barra.add(cbFichaBase);
+        cbFichaBase.addActionListener(e -> calcularFicha());
         barra.add(botao("Calcular", this::calcularFicha));
         barra.add(botao("Exportar planilha (Excel)", this::exportarFicha));
         cbFichaProduto.addActionListener(e -> { txtFichaVolume.setText(""); calcularFicha(); });
@@ -715,7 +722,8 @@ public class ModuloManufatura extends JFrame {
         }
         try {
             double vol = txtFichaVolume.getText().trim().isEmpty() ? 0 : num(txtFichaVolume.getText());
-            FichaCusto f = repo.fichaCusto(p.id, vol);
+            Boolean base = cbFichaBase.getSelectedIndex() == 0 ? null : cbFichaBase.getSelectedIndex() == 2;
+            FichaCusto f = repo.fichaCusto(p.id, vol, base);
             fichaAtual = f;
             String grupo = null;
             for (LinhaCusto l : f.linhas) {
@@ -730,7 +738,8 @@ public class ModuloManufatura extends JFrame {
             mFicha.addRow(new Object[]{"", "Aluguel", "", "", "", n2(f.aluguel), pct(f.aluguel, f.total)});
             mFicha.addRow(new Object[]{"", "Despesas fixas", "", "", "", n2(f.fixos), pct(f.fixos, f.total)});
             mFicha.addRow(new Object[]{"TOTAL", "Custo total do lote", "", "", "", n2(f.total), "100,00%"});
-            lblFichaTotais.setText("<html>Lote de <b>" + n3(f.volumeLote) + " L</b> · rendimento " + n2(p.rendimentoPct)
+            lblFichaTotais.setText("<html>Insumos pelo <b>" + (f.ultimoPreco ? "último preço de compra" : "custo médio")
+                    + "</b> &nbsp;·&nbsp; Lote de <b>" + n3(f.volumeLote) + " L</b> · rendimento " + n2(p.rendimentoPct)
                     + "% = <b>" + n3(f.litrosProduzidos) + " L</b> produzidos = <b>" + n3(f.unidades) + "</b> unidades de "
                     + n3(p.litrosPorUnidade) + " L<br>Custo total: <b>R$ " + n2(f.total) + "</b> &nbsp;·&nbsp; Custo por litro: "
                     + "<b>R$ " + n4(f.custoLitro) + "</b> &nbsp;·&nbsp; Custo por unidade: <b>R$ " + n4(f.custoUnidade)
@@ -757,6 +766,7 @@ public class ModuloManufatura extends JFrame {
         try (PrintWriter w = new PrintWriter(new OutputStreamWriter(new java.io.FileOutputStream(arq), StandardCharsets.UTF_8))) {
             w.print('﻿');
             w.println("FICHA DE CUSTO;" + f.produto.descricao);
+            w.println("Custo dos insumos;" + (f.ultimoPreco ? "Último preço de compra" : "Custo médio"));
             w.println("Data;" + DH.format(new Date()) + ";Volume do lote (L);" + n3(f.volumeLote) + ";Litros produzidos;"
                     + n3(f.litrosProduzidos) + ";Unidades;" + n3(f.unidades));
             w.println();
