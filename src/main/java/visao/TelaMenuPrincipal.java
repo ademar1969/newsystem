@@ -28,7 +28,7 @@ import util.Conexao;
  *  - Perfil 1 (Administrador): acessa tudo direto.
  *  - Demais perfis: itens marcados [Admin] exigem a senha de um administrador.
  */
-public class TelaMenuPrincipal extends JFrame {
+public class TelaMenuPrincipal extends JFrame implements financeiro.TelaPrincipal {
 
     // =========================================================================
     // PALETA E FONTES
@@ -389,11 +389,25 @@ public class TelaMenuPrincipal extends JFrame {
 
         // ---- Financeiro ----
         JMenu menuFinanceiro = menu("Financeiro (FI)", KeyEvent.VK_F);
+        // 1.34.0: modulos financeiros do VendasNFe (contas a pagar e a receber, caixa e relatorios) no banco do NewSystem
+        menuFinanceiro.add(item("FI01 - Contas a pagar (lançar, parcelar, pagar, estornar)", null, e -> executar("FI01")));
+        menuFinanceiro.add(item("FI02 - Contas a receber (lançar, parcelar, receber, estornar)", null, e -> executar("FI02")));
+        menuFinanceiro.add(item("FI05 - Bancos e caixa: saldo, lançamentos, transferências e extrato", null, e -> executar("FI05")));
+        menuFinanceiro.add(item("FI06 - Aviso de boletos e contas vencendo", null, e -> executar("FI06")));
+        menuFinanceiro.addSeparator();
         menuFinanceiro.add(item("Manutenção de Crediário (Ficha do Cliente / Baixas)", null,
                 e -> abrirTelaManutencaoCrediario()));
-        menuFinanceiro.addSeparator();
         menuFinanceiro.add(item("Contas PIX / QR Code (Bradesco) - Cobranças e Baixas  [Admin]", null,
                 e -> acionarManutencaoPix()));
+        menuFinanceiro.addSeparator();
+        JMenu subRelFin = new JMenu("Relatórios financeiros");
+        subRelFin.add(item("FI03 - Fluxo de caixa (previsto x realizado, gráfico, PDF)", null, e -> executar("FI03")));
+        subRelFin.add(item("RL06 - DRE gerencial (vendas, custos e despesas por plano de contas / centro de custo)  [Admin]", null,
+                e -> executar("RL06")));
+        subRelFin.add(item("Fechamento de Caixa do dia - PDF", null,
+                e -> abrirEmAba("Fechamento de Caixa", () -> new relatoriovendas.TelaFechamentoCaixa(usuarioLogado()))));
+        menuFinanceiro.add(subRelFin);
+        menuFinanceiro.add(item("CT01 - Plano de contas e centros de custo  [Admin]", null, e -> executar("CT01")));
 
         // ---- Relatórios ----
         JMenu menuRelatorios = menu("Relatórios (IS)", KeyEvent.VK_R);
@@ -1113,6 +1127,61 @@ public class TelaMenuPrincipal extends JFrame {
     /** ETQ - Impressao de Etiquetas: modulo independente (produtos, notas de entrada, texto livre, historico, impressora). */
     private void abrirEtiquetas() {
         abrirEmAba("ETQ - Etiquetas", () -> new etiqueta.ModuloEtiquetas(usuarioLogado()));
+    }
+
+    // =========================================================================
+    // 1.34.0: FINANCEIRO (telas do VendasNFe) - a janela principal atende os pedidos das telas
+    // =========================================================================
+    /** Abre a tela do Financeiro pelo código (menu e atalhos das próprias telas: FI01, FI02, RL06...). */
+    @Override
+    public void executar(String codigo) {
+        String cod = codigo == null ? "" : codigo.trim().toUpperCase();
+        if ("FI06".equals(cod)) {
+            financeiro.ModuloFinanceiro.avisoVencimentos(this);
+            return;
+        }
+        String titulo = financeiro.ModuloFinanceiro.titulo(cod);
+        if (titulo == null) {
+            JOptionPane.showMessageDialog(this, "A opção " + cod + " do VendasNFe ainda não está no NewSystem.", "Financeiro",
+                    JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        Runnable abrir = () -> abrirEmAba(titulo, () -> financeiro.ModuloFinanceiro.criar(cod));
+        // DRE e plano de contas mostram o resultado da empresa: só administrador
+        if ("RL06".equals(cod) || "CT01".equals(cod)) executarComAutorizacaoAdmin(titulo, admin -> abrir.run());
+        else abrir.run();
+    }
+
+    /** Mensagem das telas do Financeiro (sucesso, aviso, erro). */
+    @Override
+    public void mensagem(String texto, int tipo) {
+        int t = tipo == financeiro.ModuloFinanceiro.MSG_ERRO ? JOptionPane.ERROR_MESSAGE
+                : tipo == financeiro.ModuloFinanceiro.MSG_AVISO ? JOptionPane.WARNING_MESSAGE : JOptionPane.INFORMATION_MESSAGE;
+        JOptionPane.showMessageDialog(this, texto, "Financeiro", t);
+    }
+
+    /** DRE / avisos: abre o contas a pagar ou a receber já no título. */
+    @Override
+    public void abrirTitulo(String tipo, int tituloId, java.util.Date vencimento) {
+        String cod = financeiro.ModuloFinanceiro.codigoTitulos(tipo);
+        executar(cod);
+        String titulo = financeiro.ModuloFinanceiro.titulo(cod);
+        for (int i = 1; i < abas.getTabCount(); i++) {
+            if (titulo.equals(abas.getTitleAt(i))) {
+                Component c = abas.getComponentAt(i);
+                Component tela = c instanceof Container && ((Container) c).getComponentCount() == 1
+                        ? ((Container) c).getComponent(0) : c;
+                financeiro.ModuloFinanceiro.localizar(c, tituloId, vencimento);
+                financeiro.ModuloFinanceiro.localizar(tela, tituloId, vencimento);
+            }
+        }
+    }
+
+    /** DRE: a venda que formou a receita. */
+    @Override
+    public void abrirPreVenda(int vendaId) {
+        JOptionPane.showMessageDialog(this, "Pedido " + vendaId + ": consulte em Vendas (VA05 - Lista de Ordens de Venda).",
+                "Financeiro", JOptionPane.INFORMATION_MESSAGE);
     }
 
     // 1.34.0: MANUFATURA (fabrica de cerveja) - modulo separado em tela inteira, so administradores
