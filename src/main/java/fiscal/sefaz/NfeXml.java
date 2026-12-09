@@ -436,6 +436,12 @@ public final class NfeXml {
         // ---------------- infAdic ----------------
         // (texto da condicao: ver textoCondicao)
         String infCpl = n.informacoesComplementares == null ? "" : n.informacoesComplementares.trim();
+        // 1.34.0: numero do lote de fabricacao (Manufatura) dos produtos vendidos que vieram da fabrica
+        java.util.Map<Integer, Double> qtdLote = manufatura.LotesVenda.mapa();
+        for (NotaFiscal.Item it : n.itens) {
+            manufatura.LotesVenda.somar(qtdLote, it.idProduto, it.quantidade == null ? 0 : it.quantidade.doubleValue());
+        }
+        infCpl = manufatura.LotesVenda.juntar(infCpl, manufatura.LotesVenda.texto(qtdLote));
         // 1.30.0: condicao de pagamento e vencimentos tambem no texto (aparece no DANFE e no XML)
         String cond = textoCondicao(n);
         if (!nfce && !cond.isEmpty() && !infCpl.toUpperCase().contains("CONDICAO DE PAGAMENTO")) {

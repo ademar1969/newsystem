@@ -301,6 +301,17 @@ public class PedidoA4 {
             p.observacoes = observacaoDaNota(c, idVenda);
             // 1.31.1: endereco, datas e observacoes gravados no "Entregar" (tela Emitir Documento)
             EntregaPedido.aplicar(p, EntregaPedido.carregar(c, idVenda));
+            // 1.34.0: sempre o numero do lote de fabricacao (Manufatura); com nota emitida ja vem no texto da nota
+            if (!p.observacoes.toUpperCase().contains(manufatura.LotesVenda.MARCA)) {
+                java.util.Map<Integer, Double> qtdLote = manufatura.LotesVenda.mapa();
+                for (Item it : p.itens) {
+                    try {
+                        manufatura.LotesVenda.somar(qtdLote, Integer.parseInt(it.codigo.trim()), it.quantidade);
+                    } catch (NumberFormatException semControle) { /* item sem produto cadastrado */ }
+                }
+                String lotes = manufatura.LotesVenda.texto(c, qtdLote);
+                if (!lotes.isEmpty()) p.observacoes = p.observacoes.isEmpty() ? lotes : p.observacoes + "\n" + lotes;
+            }
         }
         return p;
     }
