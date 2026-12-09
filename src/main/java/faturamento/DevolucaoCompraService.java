@@ -65,6 +65,8 @@ public class DevolucaoCompraService {
         public String motivo = "";
         public int modalidadeFrete = 9;
         public String usuario = "";
+        /** 1.35.0: NF-e do PEDIDO DE DEVOLUÇÃO nº (0 = sem pedido): o estoque já saiu no pedido. */
+        public int idPedido;
     }
 
     public static class Resultado {
@@ -382,7 +384,8 @@ public class DevolucaoCompraService {
                 try {
                     List<String> semProduto = repo.confirmarAutorizacao(idDev, idNotaControle, r.chave, r.protocolo, r.motivo,
                             res.pdf == null ? null : res.pdf.getAbsolutePath(), total, p.itens,
-                            "NF-e DEVOLUCAO " + numero + " (REF. NF-e " + p.nota.numero + ")", p.fornecedor.nome, p.usuario);
+                            "NF-e DEVOLUCAO " + numero + " (REF. NF-e " + p.nota.numero + ")", p.fornecedor.nome, p.usuario, p.idPedido);
+                    if (p.idPedido > 0) res.avisos.add("Pedido de devolução " + p.idPedido + " FATURADO (o estoque já tinha saído no pedido).");
                     for (String s : semProduto) res.avisos.add("Estoque NÃO baixado (item sem produto ligado na entrada): " + s);
                 } catch (Exception gravacao) {
                     gravacao.printStackTrace();

@@ -49,8 +49,8 @@ public class DevolucaoCompraRepository {
 
     /** Devolução já emitida (para a lista). */
     public static class Devolucao {
-        public int id, numero, serie, numeroOrigem;
-        public String status = "", chave = "", chaveOrigem = "", fornecedor = "", cnpj = "", motivo = "", pdf = "";
+        public int id, numero, serie, numeroOrigem, idNotaEntrada;
+        public String status = "", chave = "", chaveOrigem = "", fornecedor = "", cnpj = "", motivo = "", pdf = "", motivoDevolucao = "";
         public BigDecimal valor = BigDecimal.ZERO;
         public Timestamp data;
     }
@@ -140,7 +140,7 @@ public class DevolucaoCompraRepository {
         try (Connection c = conexao()) {
             try (PreparedStatement ps = c.prepareStatement(
                     "SELECT i.N_ITEM, SUM(i.QUANTIDADE) FROM devolucao_compra_item i JOIN devolucao_compra d ON d.ID_DEV = i.ID_DEV "
-                            + "WHERE d.ID_NOTA_ENTRADA = ? AND d.STATUS IN ('AUTORIZADA','PENDENTE','SEM_RESPOSTA','VERIFICAR') "
+                            + "WHERE d.ID_NOTA_ENTRADA = ? AND d.STATUS IN ('AUTORIZADA','PENDENTE','SEM_RESPOSTA','VERIFICAR','PEDIDO') "
                             + "GROUP BY i.N_ITEM")) {
                 ps.setInt(1, idNotaEntrada);
                 try (ResultSet rs = ps.executeQuery()) {
@@ -332,10 +332,40 @@ public class DevolucaoCompraRepository {
     public List<String> confirmarAutorizacao(int idDev, int idNotaControle, String chave, String protocolo, String motivo,
                                              String caminhoPdf, BigDecimal total, List<ItemDevolvido> itens,
                                              String docKardex, String fornecedor, String usuario) throws SQLException {
+        return confirmarAutorizacao(idDev, idNotaControle, chave, protocolo, motivo, caminhoPdf, total, itens, docKardex,
+                fornecedor, usuario, 0);
+    }
+
+    /**
+     * 1.35.0: idPedido > 0 = a nota fatura um PEDIDO DE DEVOLUÇÃO que já tirou do estoque: o estoque não baixa de novo
+     * e o pedido fica FATURADO (se o pedido tiver sido cancelado nesse meio tempo, baixa normalmente).
+     */
+    public List<String> confirmarAutorizacao(int idDev, int idNotaControle, String chave, String protocolo, String motivo,
+                                             String caminhoPdf, BigDecimal total, List<ItemDevolvido> itens,
+                                             String docKardex, String fornecedor, String usuario, int idPedido) throws SQLException {
         List<String> semProduto = new ArrayList<>();
         try (Connection c = conexao()) {
             c.setAutoCommit(false);
             try {
+                boolean estoqueJaBaixado = false;
+                if (idPedido > 0) {
+                    try (PreparedStatement ps = c.prepareStatement(
+                            "SELECT STATUS, ESTOQUE_BAIXADO FROM devolucao_compra WHERE ID_DEV = ? FOR UPDATE")) {
+                        ps.setInt(1, idPedido);
+                        try (ResultSet rs = ps.executeQuery()) {
+                            estoqueJaBaixado = rs.next() && "PEDIDO".equals(rs.getString(1)) && rs.getInt(2) == 1;
+                        }
+                    }
+                    if (estoqueJaBaixado) {
+                        try (PreparedStatement ps = c.prepareStatement("UPDATE devolucao_compra SET STATUS='FATURADO', CHAVE=?, "
+                                + "MOTIVO=?, DATA_AUTORIZACAO=NOW() WHERE ID_DEV=?")) {
+                            ps.setString(1, chave);
+                            ps.setString(2, corta("Faturado na " + docKardex, 500));
+                            ps.setInt(3, idPedido);
+                            ps.executeUpdate();
+                        }
+                    }
+                }
                 try (PreparedStatement ps = c.prepareStatement(
                         "UPDATE devolucao_compra SET STATUS='AUTORIZADA', CHAVE=?, PROTOCOLO=?, MOTIVO=?, CAMINHO_PDF=?, "
                                 + "VALOR_TOTAL=?, DATA_AUTORIZACAO=NOW(), ESTOQUE_BAIXADO=1 WHERE ID_DEV=?")) {
@@ -358,20 +388,13 @@ public class DevolucaoCompraRepository {
                     ps.setInt(6, idNotaControle);
                     ps.executeUpdate();
                 }
-                // estoque: sai a quantidade devolvida (na unidade do estoque)
-                try (PreparedStatement ps = c.prepareStatement(
-                        "UPDATE produtos SET estoque = COALESCE(estoque,0) - ?, saldo_estoque = COALESCE(saldo_estoque,0) - ? "
-                                + "WHERE controle = ?")) {
-                    for (ItemDevolvido it : itens) {
-                        if (it.origem.idProduto <= 0) { semProduto.add(it.origem.descricao); continue; }
-                        double q = it.qtdEstoque().doubleValue();
-                        ps.setDouble(1, q);
-                        ps.setDouble(2, q);
-                        ps.setInt(3, it.origem.idProduto);
+                if (estoqueJaBaixado) {
+                    try (PreparedStatement ps = c.prepareStatement("UPDATE devolucao_compra SET ESTOQUE_BAIXADO=0 WHERE ID_DEV=?")) {
+                        ps.setInt(1, idDev);   // quem baixou foi o pedido
                         ps.executeUpdate();
-                        estoque.Kardex.registrar(c, it.origem.idProduto, -q, estoque.Kardex.SAIDA_DEVOLUCAO_FORNECEDOR,
-                                estoque.Kardex.info().doc(docKardex).pessoa(fornecedor).usuario(usuario).origem("Faturamento"));
                     }
+                } else {
+                    semProduto.addAll(baixarEstoque(c, itens, docKardex, fornecedor, usuario));
                 }
                 c.commit();
             } catch (SQLException e) {
@@ -382,13 +405,154 @@ public class DevolucaoCompraRepository {
         return semProduto;
     }
 
+    /** Tira do estoque a quantidade devolvida (na unidade do estoque), com o movimento na ficha Kardex. Devolve os itens sem produto. */
+    private static List<String> baixarEstoque(Connection c, List<ItemDevolvido> itens, String docKardex, String fornecedor,
+                                              String usuario) throws SQLException {
+        List<String> semProduto = new ArrayList<>();
+        try (PreparedStatement ps = c.prepareStatement(
+                "UPDATE produtos SET estoque = COALESCE(estoque,0) - ?, saldo_estoque = COALESCE(saldo_estoque,0) - ? "
+                        + "WHERE controle = ?")) {
+            for (ItemDevolvido it : itens) {
+                if (it.origem.idProduto <= 0) { semProduto.add(it.origem.descricao); continue; }
+                double q = it.qtdEstoque().doubleValue();
+                ps.setDouble(1, q);
+                ps.setDouble(2, q);
+                ps.setInt(3, it.origem.idProduto);
+                ps.executeUpdate();
+                estoque.Kardex.registrar(c, it.origem.idProduto, -q, estoque.Kardex.SAIDA_DEVOLUCAO_FORNECEDOR,
+                        estoque.Kardex.info().doc(docKardex).pessoa(fornecedor).usuario(usuario).origem("Faturamento"));
+            }
+        }
+        return semProduto;
+    }
+
+    // =====================================================================
+    // 1.35.0: PEDIDO DE DEVOLUÇÃO (tira do estoque agora, a NF-e sai depois)
+    // =====================================================================
+    /**
+     * Lança o pedido de devolução: grava os itens com STATUS 'PEDIDO' e TIRA DO ESTOQUE na hora (Kardex "devolução ao
+     * fornecedor"). A NF-e de devolução é emitida depois, a partir do pedido, sem baixar o estoque de novo.
+     * Devolve o ID do pedido; os itens sem produto ligado (estoque não baixado) vão para semProduto.
+     */
+    public int lancarPedido(NotaCompra n, List<ItemDevolvido> itens, BigDecimal total, String motivo, String usuario,
+                            List<String> semProduto) throws SQLException {
+        garantirEstrutura();
+        if (itens == null || itens.isEmpty()) throw new SQLException("Marque pelo menos um item.");
+        try (Connection c = conexao()) {
+            c.setAutoCommit(false);
+            try {
+                int id;
+                try (PreparedStatement ps = c.prepareStatement(
+                        "INSERT INTO devolucao_compra (ID_NOTA_ENTRADA, CHAVE_ORIGEM, NUMERO_ORIGEM, CNPJ_FORNECEDOR, NOME_FORNECEDOR, "
+                                + "STATUS, VALOR_TOTAL, MOTIVO_DEVOLUCAO, USUARIO, DATA_CRIACAO, ESTOQUE_BAIXADO) "
+                                + "VALUES (?,?,?,?,?,'PEDIDO',?,?,?,NOW(),1)", Statement.RETURN_GENERATED_KEYS)) {
+                    ps.setInt(1, n.id);
+                    ps.setString(2, n.chave);
+                    ps.setInt(3, n.numero);
+                    ps.setString(4, n.cnpjFornecedor);
+                    ps.setString(5, corta(n.nomeFornecedor, 150));
+                    ps.setBigDecimal(6, total);
+                    ps.setString(7, corta(motivo, 500));
+                    ps.setString(8, corta(usuario, 60));
+                    ps.executeUpdate();
+                    try (ResultSet rs = ps.getGeneratedKeys()) { rs.next(); id = rs.getInt(1); }
+                }
+                gravarItens(c, id, itens);
+                List<String> sem = baixarEstoque(c, itens, "PEDIDO DEVOLUCAO " + id + " (REF. NF-e " + n.numero + ")",
+                        n.nomeFornecedor, usuario);
+                c.commit();
+                if (semProduto != null) semProduto.addAll(sem);
+                return id;
+            } catch (SQLException e) {
+                c.rollback();
+                throw e;
+            }
+        }
+    }
+
+    /** Pedidos de devolução ainda sem NF-e (estoque já baixado). */
+    public List<Devolucao> listarPedidos() throws SQLException {
+        List<Devolucao> l = new ArrayList<>();
+        for (Devolucao d : listarDevolucoes()) if ("PEDIDO".equals(d.status)) l.add(d);
+        return l;
+    }
+
+    /** Itens do pedido: N_ITEM da nota de compra -> quantidade (unidade do fornecedor). */
+    public Map<Integer, BigDecimal> itensDoPedido(int idPedido) throws SQLException {
+        Map<Integer, BigDecimal> m = new HashMap<>();
+        try (Connection c = conexao(); PreparedStatement ps = c.prepareStatement(
+                "SELECT N_ITEM, SUM(QUANTIDADE) FROM devolucao_compra_item WHERE ID_DEV = ? GROUP BY N_ITEM")) {
+            ps.setInt(1, idPedido);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) m.put(rs.getInt(1), nz(rs.getBigDecimal(2)));
+            }
+        }
+        return m;
+    }
+
+    /** Cancela o pedido de devolução (ainda sem NF-e): a mercadoria VOLTA para o estoque. */
+    public void cancelarPedido(int idPedido, String motivo, String usuario) throws SQLException {
+        try (Connection c = conexao()) {
+            c.setAutoCommit(false);
+            try {
+                String fornecedor;
+                int numeroOrigem;
+                try (PreparedStatement ps = c.prepareStatement(
+                        "SELECT STATUS, ESTOQUE_BAIXADO, NOME_FORNECEDOR, NUMERO_ORIGEM FROM devolucao_compra WHERE ID_DEV = ? FOR UPDATE")) {
+                    ps.setInt(1, idPedido);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (!rs.next()) throw new SQLException("Pedido de devolução " + idPedido + " não encontrado.");
+                        if (!"PEDIDO".equals(rs.getString(1)))
+                            throw new SQLException("O pedido " + idPedido + " está " + rs.getString(1) + ": não pode ser cancelado.");
+                        fornecedor = nv(rs.getString(3));
+                        numeroOrigem = rs.getInt(4);
+                        if (rs.getInt(2) != 1) fornecedor = null;   // não tinha baixado: nada a devolver ao estoque
+                    }
+                }
+                if (fornecedor != null) {
+                    String doc = "CANCEL. PEDIDO DEVOLUCAO " + idPedido + " (REF. NF-e " + numeroOrigem + ")";
+                    try (PreparedStatement sel = c.prepareStatement(
+                            "SELECT ID_PRODUTO, QTD_ESTOQUE FROM devolucao_compra_item WHERE ID_DEV = ? AND ID_PRODUTO IS NOT NULL");
+                         PreparedStatement up = c.prepareStatement(
+                                 "UPDATE produtos SET estoque = COALESCE(estoque,0) + ?, saldo_estoque = COALESCE(saldo_estoque,0) + ? "
+                                         + "WHERE controle = ?")) {
+                        sel.setInt(1, idPedido);
+                        try (ResultSet rs = sel.executeQuery()) {
+                            while (rs.next()) {
+                                int prod = rs.getInt(1);
+                                double q = nz(rs.getBigDecimal(2)).doubleValue();
+                                if (prod <= 0 || q == 0) continue;
+                                up.setDouble(1, q);
+                                up.setDouble(2, q);
+                                up.setInt(3, prod);
+                                up.executeUpdate();
+                                estoque.Kardex.registrar(c, prod, q, estoque.Kardex.AJUSTE_ENTRADA, estoque.Kardex.info().doc(doc)
+                                        .pessoa(fornecedor).usuario(usuario).motivo(motivo).origem("Faturamento"));
+                            }
+                        }
+                    }
+                }
+                try (PreparedStatement ps = c.prepareStatement("UPDATE devolucao_compra SET STATUS='CANCELADO', ESTOQUE_BAIXADO=0, "
+                        + "MOTIVO=? WHERE ID_DEV=?")) {
+                    ps.setString(1, corta("Pedido cancelado por " + usuario + ": " + nv(motivo), 500));
+                    ps.setInt(2, idPedido);
+                    ps.executeUpdate();
+                }
+                c.commit();
+            } catch (SQLException e) {
+                c.rollback();
+                throw e;
+            }
+        }
+    }
+
     /** Devoluções emitidas (mais recentes primeiro). */
     public List<Devolucao> listarDevolucoes() throws SQLException {
         garantirEstrutura();
         List<Devolucao> l = new ArrayList<>();
         try (Connection c = conexao(); PreparedStatement ps = c.prepareStatement(
                 "SELECT ID_DEV, NUMERO, SERIE, STATUS, CHAVE, CHAVE_ORIGEM, NUMERO_ORIGEM, NOME_FORNECEDOR, CNPJ_FORNECEDOR, "
-                        + "VALOR_TOTAL, COALESCE(DATA_AUTORIZACAO, DATA_CRIACAO), MOTIVO, CAMINHO_PDF FROM devolucao_compra "
+                        + "VALOR_TOTAL, COALESCE(DATA_AUTORIZACAO, DATA_CRIACAO), MOTIVO, CAMINHO_PDF, ID_NOTA_ENTRADA, MOTIVO_DEVOLUCAO FROM devolucao_compra "
                         + "ORDER BY ID_DEV DESC LIMIT 300");
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
@@ -406,6 +570,8 @@ public class DevolucaoCompraRepository {
                 d.data = rs.getTimestamp(11);
                 d.motivo = nv(rs.getString(12));
                 d.pdf = nv(rs.getString(13));
+                d.idNotaEntrada = rs.getInt(14);
+                d.motivoDevolucao = nv(rs.getString(15));
                 l.add(d);
             }
         }

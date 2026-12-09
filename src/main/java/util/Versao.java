@@ -11,7 +11,7 @@ package util;
  */
 public final class Versao {
 
-    public static final String VERSAO = "1.34.0";
+    public static final String VERSAO = "1.35.0";
     public static final String DATA = "07/12/2026";
 
     private Versao() { }

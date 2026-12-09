@@ -9,6 +9,16 @@ A cada entrega: suba o número em `Versao.java` (e no `<version>` do `pom.xml`) 
 
 ---
 
+## 1.35.0 — 09/12/2026 (em teste, não publicada)
+
+- **Devolução de compra — pedido de devolução** (Faturamento > Outras opções > Devolução de compra):
+  - **Chave de origem**: digite ou cole a chave (44 números) da NF-e de compra e a nota já abre com os itens. Se a nota ainda não estiver na Entrada de NF-e, o sistema avisa para dar entrada nela primeiro.
+  - **Lançar pedido (tira do estoque)**: marque os itens e as quantidades, informe o motivo e lance o pedido. As quantidades **saem do estoque na hora** (ficha Kardex: devolução ao fornecedor), antes da nota.
+  - **Pedidos de devolução**: lista os pedidos ainda sem nota. **Emitir NF-e deste pedido** abre a nota de compra com os itens e as quantidades do pedido (travados) e emite a NF-e de devolução (finalidade 4, chave de origem referenciada, CFOP 5202/6202 ou 5411/6411 com ST, impostos da nota de compra). O estoque **não baixa de novo** e o pedido fica FATURADO.
+  - **Cancelar pedido**: a mercadoria **volta para o estoque** (Kardex), com o motivo.
+  - Os itens de um pedido contam como "já devolvidos": não dá para devolver mais do que foi comprado.
+  - A emissão direta (sem pedido) continua igual: o estoque baixa quando a nota é autorizada.
+
 ## 1.34.0 — 09/12/2026
 
 - Novo módulo **Manufatura** (fábrica de cerveja), em tela inteira, só para administradores: menu **Manufatura (PP)** e cartão **MAN** no Início.

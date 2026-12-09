@@ -47,6 +47,8 @@ public class DialogoDevolucaoCompra extends JDialog {
     private entrada.ImpostosNFe impostos;
     private java.util.Map<Integer, String> cest = new java.util.HashMap<>();
     private fiscal.DestinatarioNfe fornecedor;
+    /** 1.35.0: emitindo a NF-e de um pedido de devolução (o estoque já saiu; as quantidades ficam travadas). */
+    private int idPedido = 0;
 
     public static void abrir(Component pai, String usuario) {
         Window w = pai instanceof Window ? (Window) pai : SwingUtilities.getWindowAncestor(pai);
@@ -84,7 +86,7 @@ public class DialogoDevolucaoCompra extends JDialog {
         p1.setBorder(UiFat.titulo("1 - Nota de compra (Entrada de NF-e)"));
         JPanel busca = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         busca.setOpaque(false);
-        busca.add(new JLabel("Fornecedor, CNPJ, número ou chave:"));
+        busca.add(new JLabel("Chave de origem (44 números), fornecedor, CNPJ ou número:"));
         busca.add(txtFiltro);
         JButton bPesq = UiFat.botao("Pesquisar", UiFat.AZUL);
         busca.add(bPesq);
@@ -158,9 +160,14 @@ public class DialogoDevolucaoCompra extends JDialog {
         JPanel bd = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         bd.setOpaque(false);
         JButton bLista = UiFat.botaoLeve("Devoluções emitidas");
+        JButton bPedidos = UiFat.botaoLeve("Pedidos de devolução");
+        JButton bPedido = UiFat.botao("Lançar pedido (tira do estoque)", UiFat.LARANJA);
+        bPedido.setToolTipText("Grava o pedido de devolução e TIRA DO ESTOQUE agora; a NF-e sai depois, em \"Pedidos de devolução\".");
         JButton bPrev = UiFat.botao("Pré-visualizar DANFE", UiFat.AZUL);
         JButton bFechar = UiFat.botaoLeve("Fechar (Esc)");
         bd.add(bLista);
+        bd.add(bPedidos);
+        bd.add(bPedido);
         bd.add(bPrev);
         bd.add(bEmitir);
         bd.add(bFechar);
@@ -184,6 +191,8 @@ public class DialogoDevolucaoCompra extends JDialog {
         bPrev.addActionListener(e -> previa());
         bEmitir.addActionListener(e -> emitir());
         bLista.addActionListener(e -> listaDevolucoes());
+        bPedido.addActionListener(e -> lancarPedido());
+        bPedidos.addActionListener(e -> pedidos());
         bFechar.addActionListener(e -> fechar());
         getRootPane().registerKeyboardAction(e -> fechar(), KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
                 JComponent.WHEN_IN_FOCUSED_WINDOW);
@@ -199,13 +208,22 @@ public class DialogoDevolucaoCompra extends JDialog {
         try {
             notasModel.dados = repo.listarNotasCompra(txtFiltro.getText());
             notasModel.fireTableDataChanged();
-            if (notasModel.dados.isEmpty()) log("Nenhuma nota de compra encontrada. As notas vêm da Entrada de NF-e (F4).", false);
+            String chave = txtFiltro.getText().replaceAll("\\D", "");
+            if (notasModel.dados.isEmpty() && chave.length() == 44) {
+                log("A NF-e de compra com a chave " + chave + " não está na Entrada de NF-e.\n"
+                        + "Dê entrada nela primeiro (Entrada de NF-e, F4: pela chave ou pelo XML) e volte aqui para devolver.", true);
+            } else if (notasModel.dados.isEmpty()) {
+                log("Nenhuma nota de compra encontrada. As notas vêm da Entrada de NF-e (F4).", false);
+            } else if (notasModel.dados.size() == 1 && chave.length() == 44) {
+                tabNotas.setRowSelectionInterval(0, 0);   // chave de origem digitada: já abre a nota
+            }
         } catch (Exception e) {
             log("Erro ao pesquisar as notas de compra: " + e.getMessage(), true);
         }
     }
 
     private void limparNota() {
+        idPedido = 0;
         nota = null;
         impostos = null;
         fornecedor = null;
@@ -332,6 +350,7 @@ public class DialogoDevolucaoCompra extends JDialog {
         p.motivo = txtMotivo.getText().trim().toUpperCase();
         p.modalidadeFrete = Integer.parseInt(String.valueOf(cbFrete.getSelectedItem()).substring(0, 1));
         p.usuario = usuario;
+        p.idPedido = idPedido;
         for (Linha l : itensModel.linhas) {
             if (!l.marcado || l.qtd.signum() <= 0) continue;
             ItemDevolvido d = new ItemDevolvido();
@@ -377,7 +396,8 @@ public class DialogoDevolucaoCompra extends JDialog {
                         + "Fornecedor: " + p.fornecedor.nome + "\n"
                         + "Referente à NF-e de compra " + nota.numero + "\n"
                         + p.itens.size() + " item(ns)  •  Total da nota: R$ " + UiFat.moeda(DevolucaoCompraService.total(p)) + "\n\n"
-                        + "Depois de autorizada, o estoque destes produtos é BAIXADO.",
+                        + (idPedido > 0 ? "Nota do PEDIDO DE DEVOLUÇÃO " + idPedido + ": o estoque já saiu no pedido e NÃO baixa de novo."
+                        : "Depois de autorizada, o estoque destes produtos é BAIXADO."),
                 "Emitir devolução", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
         if (r != JOptionPane.YES_OPTION) return;
 
@@ -409,6 +429,142 @@ public class DialogoDevolucaoCompra extends JDialog {
                 if (sel >= 0 && sel < tabNotas.getRowCount()) tabNotas.setRowSelectionInterval(sel, sel);
             }
         }.execute();
+    }
+
+    // =====================================================================
+    // 1.35.0: PEDIDO DE DEVOLUÇÃO
+    // =====================================================================
+    /** Grava o pedido de devolução com os itens marcados e TIRA DO ESTOQUE agora (a NF-e sai depois). */
+    private void lancarPedido() {
+        if (tabItens.isEditing()) tabItens.getCellEditor().stopCellEditing();
+        if (nota == null) { log("Escolha a nota de compra (pesquise pela chave de origem, número ou fornecedor).", true); return; }
+        if (idPedido > 0) { log("Este já é o pedido de devolução " + idPedido + ": emita a NF-e dele.", true); return; }
+        DevolucaoCompraService.Pedido p = pedido();
+        List<String> e = new ArrayList<>();
+        if (p.itens.isEmpty()) e.add("Marque pelo menos um item com a quantidade a devolver.");
+        for (ItemDevolvido d : p.itens) {
+            if (d.quantidade.compareTo(d.origem.disponivel()) > 0)
+                e.add("Item " + d.origem.nItem + ": só restam " + UiFat.QTD.format(d.origem.disponivel()) + " para devolver.");
+        }
+        if (p.motivo.length() < 5) e.add("Informe o motivo da devolução (vai para a nota depois).");
+        if (!e.isEmpty()) { log("Corrija antes:\n- " + String.join("\n- ", e), true); return; }
+        BigDecimal total = BigDecimal.ZERO;
+        StringBuilder lista = new StringBuilder();
+        for (ItemDevolvido d : p.itens) {
+            total = total.add(d.valorTotal());
+            lista.append("\n  • ").append(UiFat.QTD.format(d.quantidade)).append(' ').append(d.origem.unidade).append("  ")
+                    .append(d.origem.descricao).append(d.origem.idProduto <= 0 ? "  (sem produto ligado: estoque não muda)" : "");
+        }
+        int r = JOptionPane.showConfirmDialog(this,
+                "Lançar o PEDIDO DE DEVOLUÇÃO ao fornecedor " + nota.nomeFornecedor + "\n"
+                        + "referente à NF-e de compra " + nota.numero + " (chave " + nota.chave + ")?\n" + lista + "\n\n"
+                        + "Valor dos produtos: R$ " + UiFat.moeda(total) + "\n\n"
+                        + "Estas quantidades SAEM DO ESTOQUE AGORA (ficha Kardex: devolução ao fornecedor).\n"
+                        + "A NF-e de devolução é emitida depois, em \"Pedidos de devolução\" (não baixa de novo).\n"
+                        + "Se desistir, cancele o pedido: a mercadoria volta para o estoque.",
+                "Pedido de devolução", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+        if (r != JOptionPane.YES_OPTION) return;
+        try {
+            List<String> semProduto = new ArrayList<>();
+            int id = repo.lancarPedido(nota, p.itens, total, p.motivo, usuario, semProduto);
+            log("PEDIDO DE DEVOLUÇÃO " + id + " lançado: o estoque foi baixado.\n"
+                    + "Para emitir a NF-e: \"Pedidos de devolução\" > escolha o pedido > \"Emitir NF-e deste pedido\"."
+                    + (semProduto.isEmpty() ? "" : "\nEstoque NÃO baixado (item sem produto ligado na entrada): " + String.join("; ", semProduto)), false);
+            reabrirNota();
+            int emitir = JOptionPane.showConfirmDialog(this, "Pedido de devolução " + id + " lançado e estoque baixado.\n\n"
+                    + "Emitir a NF-e de devolução deste pedido agora?", "Pedido de devolução", JOptionPane.YES_NO_OPTION);
+            if (emitir == JOptionPane.YES_OPTION) {
+                for (DevolucaoCompraRepository.Devolucao d : repo.listarPedidos()) {
+                    if (d.id == id) { carregarPedido(d); break; }
+                }
+            }
+        } catch (Exception ex) {
+            log("Não foi possível lançar o pedido (nada foi baixado): " + ex.getMessage(), true);
+        }
+    }
+
+    /** Recarrega a nota selecionada (o "já devolvido" mudou). */
+    private void reabrirNota() {
+        int sel = tabNotas.getSelectedRow();
+        pesquisar();
+        if (sel >= 0 && sel < tabNotas.getRowCount()) {
+            tabNotas.clearSelection();
+            tabNotas.setRowSelectionInterval(sel, sel);
+        }
+    }
+
+    /** Pedidos de devolução ainda sem NF-e: emitir a nota ou cancelar (volta o estoque). */
+    private void pedidos() {
+        List<DevolucaoCompraRepository.Devolucao> l;
+        try { l = repo.listarPedidos(); } catch (Exception e) { log("Erro: " + e.getMessage(), true); return; }
+        if (l.isEmpty()) {
+            log("Nenhum pedido de devolução aberto. Para lançar: escolha a nota de compra, marque os itens e clique em "
+                    + "\"Lançar pedido (tira do estoque)\".", false);
+            return;
+        }
+        String[] cols = {"Pedido", "Data", "Fornecedor", "Ref. NF-e compra", "Valor R$", "Motivo"};
+        Object[][] dados = new Object[l.size()][];
+        for (int i = 0; i < l.size(); i++) {
+            DevolucaoCompraRepository.Devolucao d = l.get(i);
+            dados[i] = new Object[]{d.id, UiFat.data(d.data), d.fornecedor, d.numeroOrigem, UiFat.moeda(d.valor), d.motivoDevolucao};
+        }
+        JTable t = new JTable(dados, cols) { @Override public boolean isCellEditable(int r, int c) { return false; } };
+        UiFat.estilizar(t);
+        UiFat.larguras(t, 60, 110, 260, 110, 90, 260);
+        t.setRowSelectionInterval(0, 0);
+        JScrollPane sp = new JScrollPane(t);
+        sp.setPreferredSize(new Dimension(900, 300));
+        Object[] op = {"Emitir NF-e deste pedido", "Cancelar pedido (volta o estoque)", "Fechar"};
+        int r = JOptionPane.showOptionDialog(this, sp, "Pedidos de devolução (estoque já baixado, sem NF-e)", JOptionPane.DEFAULT_OPTION,
+                JOptionPane.PLAIN_MESSAGE, null, op, op[0]);
+        if ((r != 0 && r != 1) || t.getSelectedRow() < 0) return;
+        DevolucaoCompraRepository.Devolucao d = l.get(t.getSelectedRow());
+        if (r == 0) { carregarPedido(d); return; }
+        String motivo = JOptionPane.showInputDialog(this, "Cancelar o pedido de devolução " + d.id + " (" + d.fornecedor + ")?\n"
+                + "As quantidades VOLTAM para o estoque (ficha Kardex).\n\nMotivo do cancelamento:", "Cancelar pedido", JOptionPane.WARNING_MESSAGE);
+        if (motivo == null) return;
+        try {
+            repo.cancelarPedido(d.id, motivo.trim(), usuario);
+            log("Pedido de devolução " + d.id + " cancelado: a mercadoria voltou para o estoque.", false);
+            if (nota != null) reabrirNota();
+        } catch (Exception e) {
+            log("Não foi possível cancelar o pedido: " + e.getMessage(), true);
+        }
+    }
+
+    /** Abre a nota de compra do pedido com os itens e as quantidades dele, pronta para emitir a NF-e. */
+    private void carregarPedido(DevolucaoCompraRepository.Devolucao d) {
+        txtFiltro.setText(d.chaveOrigem.isEmpty() ? String.valueOf(d.numeroOrigem) : d.chaveOrigem);
+        try {
+            notasModel.dados = repo.listarNotasCompra(txtFiltro.getText());
+            notasModel.fireTableDataChanged();
+        } catch (Exception e) {
+            log("Erro ao pesquisar a nota de compra: " + e.getMessage(), true);
+            return;
+        }
+        int linha = -1;
+        for (int i = 0; i < notasModel.dados.size(); i++) if (notasModel.dados.get(i).id == d.idNotaEntrada) linha = i;
+        if (linha < 0) { log("A nota de compra do pedido " + d.id + " não está mais na Entrada de NF-e.", true); return; }
+        int v = tabNotas.convertRowIndexToView(linha);
+        tabNotas.clearSelection();
+        tabNotas.setRowSelectionInterval(v, v);   // carrega a nota, os itens e o XML
+        java.util.Map<Integer, BigDecimal> q;
+        try { q = repo.itensDoPedido(d.id); } catch (Exception e) { log("Erro ao ler os itens do pedido: " + e.getMessage(), true); return; }
+        for (Linha l : itensModel.linhas) {
+            BigDecimal qp = q.get(l.it.nItem);
+            if (qp == null) { l.marcado = false; l.qtd = BigDecimal.ZERO; continue; }
+            BigDecimal ja = l.it.jaDevolvido.subtract(qp);   // o próprio pedido não conta como "já devolvido"
+            l.it.jaDevolvido = ja.signum() < 0 ? BigDecimal.ZERO : ja;
+            l.marcado = true;
+            l.qtd = qp;
+        }
+        idPedido = d.id;
+        if (!d.motivoDevolucao.isEmpty()) txtMotivo.setText(d.motivoDevolucao);
+        itensModel.fireTableDataChanged();
+        lblNota.setText("<html>" + lblNota.getText() + "  •  <font color='#C05A00'>PEDIDO DE DEVOLUÇÃO " + d.id
+                + " (estoque já baixado: itens e quantidades do pedido)</font></html>");
+        atualizarTotal();
+        log("Pedido de devolução " + d.id + " carregado. Confira e clique em \"Emitir NF-e de devolução\" (o estoque NÃO baixa de novo).", false);
     }
 
     private void listaDevolucoes() {
@@ -517,6 +673,7 @@ public class DialogoDevolucaoCompra extends JDialog {
         @Override public Class<?> getColumnClass(int c) { return c == 0 ? Boolean.class : String.class; }
 
         @Override public boolean isCellEditable(int r, int c) {
+            if (idPedido > 0) return c == 10 && linhas.get(r).marcado;   // pedido: só o CFOP muda
             return (c == 0 || c == 7 || c == 10) && linhas.get(r).it.disponivel().signum() > 0;
         }
 
@@ -580,6 +737,7 @@ public class DialogoDevolucaoCompra extends JDialog {
         }
 
         void marcarTudo(boolean marcar) {
+            if (idPedido > 0) { log("Pedido de devolução " + idPedido + ": os itens e as quantidades são os do pedido.", true); return; }
             for (Linha l : linhas) {
                 if (l.it.disponivel().signum() <= 0) continue;
                 l.marcado = marcar;
