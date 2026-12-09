@@ -1,0 +1,1037 @@
+package manufatura;
+
+import manufatura.ManufaturaRepository.FichaCusto;
+import manufatura.ManufaturaRepository.Insumo;
+import manufatura.ManufaturaRepository.ItemFormula;
+import manufatura.ManufaturaRepository.LinhaCusto;
+import manufatura.ManufaturaRepository.Lote;
+import manufatura.ManufaturaRepository.Produto;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import javax.swing.border.TitledBorder;
+import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.table.DefaultTableModel;
+import java.awt.*;
+import java.io.File;
+import java.io.OutputStreamWriter;
+import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * 1.34.0 - MANUFATURA (fábrica de cerveja), módulo separado em tela inteira, só para administradores.
+ * Aberto pelo menu Manufatura do NewSystem (TelaMenuPrincipal.abrirManufatura).
+ */
+public class ModuloManufatura extends JFrame {
+
+    private static final Color AZUL = new Color(0x1F4E79), FUNDO = new Color(0xF4F6F9), AMBAR = new Color(0xB7791F);
+    private static final Locale BR = new Locale("pt", "BR");
+    private static final SimpleDateFormat DH = new SimpleDateFormat("dd/MM/yyyy HH:mm"), D = new SimpleDateFormat("dd/MM/yyyy");
+
+    private static ModuloManufatura aberto;
+
+    private final ManufaturaRepository repo = new ManufaturaRepository();
+    private final String usuario, administrador;
+    private final JTabbedPane abas = new JTabbedPane();
+
+    // painel
+    private final JLabel lblResumo = new JLabel();
+    // insumos
+    private final DefaultTableModel mInsumos = modelo("Código", "Descrição", "Categoria", "Un", "Custo médio (R$)",
+            "Estoque", "Mínimo", "Fornecedor", "Ativo");
+    private final JTable tInsumos = tabela(mInsumos);
+    private List<Insumo> listaInsumos;
+    private final JTextField txtFiltroInsumo = new JTextField(20);
+    private final DefaultTableModel mMovInsumo = modelo("Data", "Insumo", "Tipo", "Quantidade", "Custo un.",
+            "Saldo antes", "Saldo depois", "Documento", "Usuário", "Obs");
+    // produtos
+    private final DefaultListModel<Produto> mProdutos = new DefaultListModel<>();
+    private final JList<Produto> lstProdutos = new JList<>(mProdutos);
+    private final DefaultTableModel mFormula = modelo("Etapa", "Insumo", "Categoria", "Un", "Qtd. por lote",
+            "Custo un. (R$)", "Total (R$)");
+    private final JTable tFormula = tabela(mFormula);
+    private List<ItemFormula> listaFormula;
+    private final JLabel lblProduto = new JLabel(" ");
+    // ficha de custo
+    private final JComboBox<Produto> cbFichaProduto = new JComboBox<>();
+    private final JTextField txtFichaVolume = new JTextField(8);
+    private final DefaultTableModel mFicha = modelo("Grupo", "Descrição", "Un", "Quantidade", "Valor un. (R$)",
+            "Total (R$)", "% do custo");
+    private final JTable tFicha = tabela(mFicha);
+    private final JLabel lblFichaTotais = new JLabel(" ");
+    private FichaCusto fichaAtual;
+    // lotes
+    private final JComboBox<String> cbStatusLote = new JComboBox<>(new String[]{"TODOS", ManufaturaRepository.PRODUCAO,
+            ManufaturaRepository.QUARENTENA, ManufaturaRepository.LIBERADO, ManufaturaRepository.REPROVADO});
+    private final DefaultTableModel mLotes = modelo("Lote", "Produto", "Status", "Início", "Volume previsto (L)",
+            "Volume real (L)", "Unidades", "Custo total (R$)", "Custo/L (R$)", "Liberação prevista", "Liberado em", "Usuário");
+    private final JTable tLotes = tabela(mLotes);
+    private List<Lote> listaLotes;
+    private final DefaultTableModel mQuarentena = modelo("Lote", "Produto", "Em quarentena desde", "Liberação prevista",
+            "Situação", "Volume real (L)", "Unidades", "Custo/L (R$)", "Entra no estoque de");
+    private final JTable tQuarentena = tabela(mQuarentena);
+    private List<Lote> listaQuarentena;
+    // parâmetros
+    private final DefaultTableModel mParam = new DefaultTableModel(new Object[]{"Parâmetro", "Valor", "chave"}, 0) {
+        @Override public boolean isCellEditable(int r, int c) { return c == 1; }
+    };
+
+    /** Abre (ou traz para a frente) o módulo. O chamador já conferiu que é administrador. */
+    public static void abrir(String usuario, String administrador) {
+        if (aberto != null && aberto.isDisplayable()) {
+            aberto.setExtendedState(JFrame.MAXIMIZED_BOTH);
+            aberto.toFront();
+            return;
+        }
+        aberto = new ModuloManufatura(usuario, administrador);
+        aberto.setVisible(true);
+    }
+
+    private ModuloManufatura(String usuario, String administrador) {
+        super("Manufatura - Fábrica de Cerveja (NewSystem)");
+        this.usuario = usuario;
+        this.administrador = administrador;
+        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+        setMinimumSize(new Dimension(1100, 700));
+        setExtendedState(JFrame.MAXIMIZED_BOTH);
+        try { setIconImages(Window.getWindows().length > 0 ? Window.getWindows()[0].getIconImages() : null); }
+        catch (Exception ignore) { }
+
+        JPanel topo = new JPanel(new BorderLayout());
+        topo.setBackground(AZUL);
+        topo.setBorder(new EmptyBorder(10, 16, 10, 16));
+        JLabel titulo = new JLabel("MANUFATURA  ·  Fábrica de Cerveja");
+        titulo.setForeground(Color.WHITE);
+        titulo.setFont(titulo.getFont().deriveFont(Font.BOLD, 20f));
+        JLabel quem = new JLabel("Administrador: " + administrador + "   ");
+        quem.setForeground(Color.WHITE);
+        JButton fechar = new JButton("Fechar");
+        fechar.addActionListener(e -> dispose());
+        JPanel dir = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        dir.setOpaque(false);
+        dir.add(quem);
+        dir.add(fechar);
+        topo.add(titulo, BorderLayout.WEST);
+        topo.add(dir, BorderLayout.EAST);
+
+        abas.setFont(abas.getFont().deriveFont(Font.BOLD, 13f));
+        abas.addTab("Painel", criarPainel());
+        abas.addTab("Insumos e Estoque", criarInsumos());
+        abas.addTab("Produtos e Fórmulas", criarProdutos());
+        abas.addTab("Ficha de Custo", criarFicha());
+        abas.addTab("Lotes de Fabricação", criarLotes());
+        abas.addTab("Quarentena", criarQuarentena());
+        abas.addTab("Custos Indiretos", criarParametros());
+        abas.addChangeListener(e -> recarregarAbaAtual());
+
+        getContentPane().setLayout(new BorderLayout());
+        getContentPane().add(topo, BorderLayout.NORTH);
+        getContentPane().add(abas, BorderLayout.CENTER);
+        getContentPane().setBackground(FUNDO);
+        pack();
+        setLocationRelativeTo(null);
+        setExtendedState(JFrame.MAXIMIZED_BOTH);
+        recarregarAbaAtual();
+    }
+
+    private void recarregarAbaAtual() {
+        try {
+            switch (abas.getSelectedIndex()) {
+                case 0: carregarResumo(); break;
+                case 1: carregarInsumos(); break;
+                case 2: carregarProdutos(); break;
+                case 3: carregarComboFicha(); break;
+                case 4: carregarLotes(); break;
+                case 5: carregarQuarentena(); break;
+                case 6: carregarParametros(); break;
+                default: break;
+            }
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    // =====================================================================
+    // PAINEL
+    // =====================================================================
+    private JComponent criarPainel() {
+        JPanel p = new JPanel(new BorderLayout(0, 16));
+        p.setBorder(new EmptyBorder(24, 28, 24, 28));
+        p.setBackground(FUNDO);
+        lblResumo.setFont(lblResumo.getFont().deriveFont(15f));
+        lblResumo.setVerticalAlignment(SwingConstants.TOP);
+        p.add(lblResumo, BorderLayout.NORTH);
+
+        JPanel atalhos = new JPanel(new GridLayout(2, 3, 14, 14));
+        atalhos.setOpaque(false);
+        atalhos.add(atalho("Novo lote de fabricação", "Abre o lote e dá baixa nos insumos da fórmula", () -> {
+            abas.setSelectedIndex(4);
+            novoLote();
+        }));
+        atalhos.add(atalho("Quarentena", "Liberar lotes para o estoque de venda ou reprovar", () -> abas.setSelectedIndex(5)));
+        atalhos.add(atalho("Ficha de custo", "Planilha detalhada do custo por produto", () -> abas.setSelectedIndex(3)));
+        atalhos.add(atalho("Entrada de insumo", "Compra de malte, lúpulo, fermento... (custo médio)", () -> {
+            abas.setSelectedIndex(1);
+            movimentarInsumo("ENTRADA");
+        }));
+        atalhos.add(atalho("Produtos e fórmulas", "Composição de cada cerveja por lote", () -> abas.setSelectedIndex(2)));
+        atalhos.add(atalho("Custos indiretos", "Hora homem, energia, aluguel, despesas fixas", () -> abas.setSelectedIndex(6)));
+        JPanel norte = new JPanel(new BorderLayout());
+        norte.setOpaque(false);
+        norte.add(atalhos, BorderLayout.NORTH);
+        p.add(norte, BorderLayout.CENTER);
+        return p;
+    }
+
+    private JComponent atalho(String titulo, String desc, Runnable acao) {
+        JButton b = new JButton("<html><div style='padding:6px'><b style='font-size:13px'>" + titulo
+                + "</b><br><span style='color:#555'>" + desc + "</span></div></html>");
+        b.setHorizontalAlignment(SwingConstants.LEFT);
+        b.setBackground(Color.WHITE);
+        b.setPreferredSize(new Dimension(280, 80));
+        b.addActionListener(e -> acao.run());
+        return b;
+    }
+
+    private void carregarResumo() throws Exception {
+        int[] r = repo.resumo();
+        lblResumo.setText("<html><h2 style='color:#1F4E79;margin:0'>Resumo da produção</h2><br>"
+                + "Lotes em produção: <b>" + r[0] + "</b> &nbsp;&nbsp;·&nbsp;&nbsp; Lotes em quarentena: <b>" + r[1]
+                + "</b> &nbsp;&nbsp;·&nbsp;&nbsp; Liberados neste mês: <b>" + r[2] + "</b> &nbsp;&nbsp;·&nbsp;&nbsp; "
+                + (r[3] > 0 ? "<span style='color:#B00020'>Insumos abaixo do mínimo: <b>" + r[3] + "</b></span>"
+                : "Insumos abaixo do mínimo: <b>0</b>") + "</html>");
+    }
+
+    // =====================================================================
+    // INSUMOS
+    // =====================================================================
+    private JComponent criarInsumos() {
+        JPanel barra = barra();
+        barra.add(new JLabel("Pesquisar:"));
+        barra.add(txtFiltroInsumo);
+        txtFiltroInsumo.addActionListener(e -> recarregarAbaAtual());
+        barra.add(botao("Pesquisar", this::recarregarAbaAtual));
+        barra.add(botao("Novo insumo", () -> editarInsumo(null)));
+        barra.add(botao("Alterar", () -> { Insumo i = insumoSelecionado(); if (i != null) editarInsumo(i); }));
+        barra.add(new JSeparator(SwingConstants.VERTICAL));
+        barra.add(botao("Entrada (compra)", () -> movimentarInsumo("ENTRADA")));
+        barra.add(botao("Ajuste +/-", () -> movimentarInsumo("AJUSTE")));
+        barra.add(botao("Inventário", () -> movimentarInsumo("INVENTARIO")));
+
+        tInsumos.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) carregarMovimentosInsumo();
+        });
+        tInsumos.setDefaultRenderer(Object.class, new DefaultTableCellRenderer() {
+            @Override public Component getTableCellRendererComponent(JTable t, Object v, boolean s, boolean f, int r, int c) {
+                Component comp = super.getTableCellRendererComponent(t, v, s, f, r, c);
+                if (!s && listaInsumos != null && r < listaInsumos.size()) {
+                    Insumo i = listaInsumos.get(t.convertRowIndexToModel(r));
+                    comp.setForeground(i.estoqueMinimo > 0 && i.estoque < i.estoqueMinimo ? new Color(0xB00020) : Color.BLACK);
+                }
+                if (v instanceof Number) setHorizontalAlignment(RIGHT); else setHorizontalAlignment(LEFT);
+                return comp;
+            }
+        });
+        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, rolagem(tInsumos, "Insumos (em vermelho: abaixo do mínimo)"),
+                rolagem(tabela(mMovInsumo), "Movimentos do insumo selecionado"));
+        split.setResizeWeight(0.55);
+        return comBarra(barra, split);
+    }
+
+    private void carregarInsumos() throws Exception {
+        listaInsumos = repo.insumos(txtFiltroInsumo.getText(), false);
+        mInsumos.setRowCount(0);
+        for (Insumo i : listaInsumos) {
+            mInsumos.addRow(new Object[]{i.codigo, i.descricao, i.categoria, i.unidade, n4(i.custoUnitario), n3(i.estoque),
+                    n3(i.estoqueMinimo), i.fornecedor, i.ativo ? "Sim" : "Não"});
+        }
+        mMovInsumo.setRowCount(0);
+    }
+
+    private Insumo insumoSelecionado() {
+        int r = tInsumos.getSelectedRow();
+        if (r < 0) {
+            aviso("Selecione um insumo na lista.");
+            return null;
+        }
+        return listaInsumos.get(tInsumos.convertRowIndexToModel(r));
+    }
+
+    private void carregarMovimentosInsumo() {
+        int r = tInsumos.getSelectedRow();
+        mMovInsumo.setRowCount(0);
+        if (r < 0) return;
+        try {
+            for (Object[] m : repo.movimentosInsumo(listaInsumos.get(tInsumos.convertRowIndexToModel(r)).id)) {
+                mMovInsumo.addRow(new Object[]{DH.format((Date) m[0]), m[1], m[2], n3((Double) m[3]), n4((Double) m[4]),
+                        n3((Double) m[5]), n3((Double) m[6]), m[7], m[8], m[9]});
+            }
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    private void editarInsumo(Insumo atual) {
+        Insumo i = atual == null ? new Insumo() : atual;
+        JTextField cod = new JTextField(i.codigo, 12), desc = new JTextField(i.descricao, 30), un = new JTextField(i.unidade, 6),
+                custo = new JTextField(n4(i.custoUnitario), 10), min = new JTextField(n3(i.estoqueMinimo), 10),
+                forn = new JTextField(i.fornecedor, 30);
+        JComboBox<String> cat = new JComboBox<>(ManufaturaRepository.CATEGORIAS);
+        cat.setSelectedItem(i.categoria);
+        JCheckBox ativo = new JCheckBox("Ativo", i.ativo);
+        JPanel f = formulario(new String[]{"Código", "Descrição", "Categoria", "Unidade (KG, G, L, M3, UN)",
+                        "Custo unitário (R$)", "Estoque mínimo", "Fornecedor", ""},
+                new JComponent[]{cod, desc, cat, un, custo, min, forn, ativo});
+        if (atual == null) f.add(new JLabel("<html><i>O estoque começa em zero: use Entrada (compra) depois de gravar.</i></html>"));
+        if (JOptionPane.showConfirmDialog(this, f, atual == null ? "Novo insumo" : "Alterar insumo",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
+        try {
+            i.codigo = cod.getText();
+            i.descricao = desc.getText();
+            i.categoria = (String) cat.getSelectedItem();
+            i.unidade = un.getText().trim().isEmpty() ? "KG" : un.getText();
+            i.custoUnitario = num(custo.getText());
+            i.estoqueMinimo = num(min.getText());
+            i.fornecedor = forn.getText();
+            i.ativo = ativo.isSelected();
+            repo.salvarInsumo(i);
+            carregarInsumos();
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    private void movimentarInsumo(String tipo) {
+        try {
+            if (listaInsumos == null) carregarInsumos();
+        } catch (Exception ex) {
+            erro(ex);
+            return;
+        }
+        Insumo sel = null;
+        int r = tInsumos.getSelectedRow();
+        if (r >= 0) sel = listaInsumos.get(tInsumos.convertRowIndexToModel(r));
+        JComboBox<Insumo> cb = new JComboBox<>();
+        for (Insumo i : listaInsumos) if (i.ativo) cb.addItem(i);
+        if (cb.getItemCount() == 0) {
+            aviso("Cadastre um insumo primeiro.");
+            return;
+        }
+        if (sel != null) cb.setSelectedItem(sel);
+        JTextField qtd = new JTextField(10), custo = new JTextField(10), doc = new JTextField(20), obs = new JTextField(30);
+        String rotuloQtd = "ENTRADA".equals(tipo) ? "Quantidade comprada" : "INVENTARIO".equals(tipo)
+                ? "Contagem física (estoque fica igual a ela)" : "Quantidade (+ entra / - sai)";
+        JPanel f = "ENTRADA".equals(tipo)
+                ? formulario(new String[]{"Insumo", rotuloQtd, "Custo unitário da compra (R$)", "Nota / documento", "Observação"},
+                new JComponent[]{cb, qtd, custo, doc, obs})
+                : formulario(new String[]{"Insumo", rotuloQtd, "Documento", "Motivo / observação"},
+                new JComponent[]{cb, qtd, doc, obs});
+        String titulo = "ENTRADA".equals(tipo) ? "Entrada de insumo (compra)" : "INVENTARIO".equals(tipo)
+                ? "Inventário de insumo" : "Ajuste de estoque de insumo";
+        if (JOptionPane.showConfirmDialog(this, f, titulo, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
+                != JOptionPane.OK_OPTION) return;
+        try {
+            Insumo i = (Insumo) cb.getSelectedItem();
+            double q = num(qtd.getText());
+            if (!"ENTRADA".equals(tipo) && !"INVENTARIO".equals(tipo) && obs.getText().trim().isEmpty())
+                throw new Exception("Informe o motivo do ajuste.");
+            double novo = repo.movimentarInsumo(i.id, tipo, q, "ENTRADA".equals(tipo) ? num(custo.getText()) : 0,
+                    doc.getText(), usuario + (usuario.equals(administrador) ? "" : " (aut. " + administrador + ")"), obs.getText());
+            carregarInsumos();
+            info(i.descricao + ": estoque agora " + n3(novo) + " " + i.unidade + ".");
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    // =====================================================================
+    // PRODUTOS E FÓRMULAS
+    // =====================================================================
+    private JComponent criarProdutos() {
+        lstProdutos.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        lstProdutos.setFont(lstProdutos.getFont().deriveFont(13f));
+        lstProdutos.addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) carregarFormula(); });
+        JPanel esq = new JPanel(new BorderLayout(0, 6));
+        esq.add(new JScrollPane(lstProdutos), BorderLayout.CENTER);
+        JPanel be = new JPanel(new GridLayout(2, 1, 4, 4));
+        be.add(botao("Novo produto fabricado", () -> editarProduto(null)));
+        be.add(botao("Alterar dados do produto", () -> { Produto p = lstProdutos.getSelectedValue(); if (p != null) editarProduto(p); }));
+        esq.add(be, BorderLayout.SOUTH);
+        esq.setBorder(new TitledBorder("Produtos fabricados"));
+        esq.setPreferredSize(new Dimension(330, 100));
+
+        JPanel barra = barra();
+        barra.add(botao("Adicionar insumo à fórmula", this::adicionarItemFormula));
+        barra.add(botao("Alterar quantidade / etapa", this::alterarItemFormula));
+        barra.add(botao("Retirar da fórmula", this::excluirItemFormula));
+        barra.add(botao("Ver ficha de custo", () -> {
+            Produto p = lstProdutos.getSelectedValue();
+            abas.setSelectedIndex(3);
+            if (p != null) selecionarFicha(p.id);
+        }));
+        lblProduto.setBorder(new EmptyBorder(6, 8, 6, 8));
+        JPanel dir = new JPanel(new BorderLayout());
+        dir.add(lblProduto, BorderLayout.NORTH);
+        dir.add(comBarra(barra, rolagem(tFormula, "Fórmula (composição por lote)")), BorderLayout.CENTER);
+
+        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, esq, dir);
+        split.setResizeWeight(0.25);
+        return split;
+    }
+
+    private void carregarProdutos() throws Exception {
+        Produto sel = lstProdutos.getSelectedValue();
+        mProdutos.clear();
+        for (Produto p : repo.produtos(false)) mProdutos.addElement(p);
+        if (mProdutos.isEmpty()) return;
+        int idx = 0;
+        for (int i = 0; sel != null && i < mProdutos.size(); i++) if (mProdutos.get(i).id == sel.id) idx = i;
+        lstProdutos.setSelectedIndex(idx);
+        carregarFormula();
+    }
+
+    private void carregarFormula() {
+        Produto p = lstProdutos.getSelectedValue();
+        mFormula.setRowCount(0);
+        if (p == null) {
+            lblProduto.setText(" ");
+            return;
+        }
+        try {
+            listaFormula = repo.formula(p.id);
+            double tot = 0;
+            for (ItemFormula it : listaFormula) {
+                mFormula.addRow(new Object[]{it.etapa, it.insumo, it.categoria, it.unidade, n4(it.quantidade),
+                        n4(it.custoUnitario), n2(it.total())});
+                tot += it.total();
+            }
+            lblProduto.setText("<html><b style='font-size:13px'>" + p.descricao + "</b>" + (p.ativo ? "" : " (inativo)")
+                    + " &nbsp; Estilo: " + p.estilo + "<br>Lote padrão: <b>" + n3(p.volumeLote) + " L</b> · Rendimento: "
+                    + n2(p.rendimentoPct) + "% · " + n3(p.litrosPorUnidade) + " L por unidade · Hora homem: "
+                    + n2(p.horasHomemLote) + " h · Energia: " + n2(p.kwhLote) + " kWh<br>Fermentação " + p.diasFermentacao
+                    + " dias · Maturação " + p.diasMaturacao + " dias · Quarentena " + p.diasQuarentena + " dias · "
+                    + "Entra no estoque de: <b>" + (p.controleProduto == null ? "(nenhum produto de venda ligado)"
+                    : p.controleProduto + " - " + p.descricaoProdutoVenda) + "</b><br>Custo dos insumos por lote: <b>R$ "
+                    + n2(tot) + "</b></html>");
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    private void editarProduto(Produto atual) {
+        Produto p = atual == null ? new Produto() : atual;
+        JTextField cod = new JTextField(p.codigo, 12), desc = new JTextField(p.descricao, 30), estilo = new JTextField(p.estilo, 20),
+                vol = new JTextField(n3(p.volumeLote), 8), lpu = new JTextField(n3(p.litrosPorUnidade), 8),
+                rend = new JTextField(n2(p.rendimentoPct), 8), hh = new JTextField(n2(p.horasHomemLote), 8),
+                kwh = new JTextField(n2(p.kwhLote), 8), dFer = new JTextField(String.valueOf(p.diasFermentacao), 5),
+                dMat = new JTextField(String.valueOf(p.diasMaturacao), 5), dQua = new JTextField(String.valueOf(p.diasQuarentena), 5),
+                obs = new JTextField(p.obs, 30);
+        final Integer[] controle = {p.controleProduto};
+        JLabel lblVenda = new JLabel(p.controleProduto == null ? "(nenhum)" : p.controleProduto + " - " + p.descricaoProdutoVenda);
+        JButton escolher = new JButton("Escolher...");
+        JButton limpar = new JButton("Desligar");
+        escolher.addActionListener(e -> {
+            estoque.EstoqueMateriaisRepository.Produto v = escolherProdutoVenda();
+            if (v != null) {
+                controle[0] = v.controle;
+                lblVenda.setText(v.controle + " - " + v.descricao);
+            }
+        });
+        limpar.addActionListener(e -> {
+            controle[0] = null;
+            lblVenda.setText("(nenhum)");
+        });
+        JPanel venda = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        venda.add(lblVenda);
+        venda.add(escolher);
+        venda.add(limpar);
+        JCheckBox ativo = new JCheckBox("Ativo", p.ativo);
+        JPanel f = formulario(new String[]{"Código", "Descrição", "Estilo", "Volume do lote padrão (L)",
+                        "Litros por unidade de venda (ex.: barril 30 L = 30)", "Rendimento (% do volume que vira produto)",
+                        "Horas homem por lote", "Energia por lote (kWh)", "Dias de fermentação", "Dias de maturação",
+                        "Dias de quarentena", "Produto de venda (recebe o estoque)", "Observação", ""},
+                new JComponent[]{cod, desc, estilo, vol, lpu, rend, hh, kwh, dFer, dMat, dQua, venda, obs, ativo});
+        if (JOptionPane.showConfirmDialog(this, f, atual == null ? "Novo produto fabricado" : "Alterar produto fabricado",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
+        try {
+            p.codigo = cod.getText();
+            p.descricao = desc.getText();
+            p.estilo = estilo.getText();
+            p.volumeLote = num(vol.getText());
+            p.litrosPorUnidade = num(lpu.getText());
+            p.rendimentoPct = num(rend.getText());
+            p.horasHomemLote = num(hh.getText());
+            p.kwhLote = num(kwh.getText());
+            p.diasFermentacao = (int) num(dFer.getText());
+            p.diasMaturacao = (int) num(dMat.getText());
+            p.diasQuarentena = (int) num(dQua.getText());
+            p.controleProduto = controle[0];
+            p.obs = obs.getText();
+            p.ativo = ativo.isSelected();
+            if (p.rendimentoPct <= 0 || p.rendimentoPct > 100) throw new Exception("Rendimento deve ser de 1 a 100%.");
+            repo.salvarProduto(p);
+            carregarProdutos();
+            for (int i = 0; i < mProdutos.size(); i++) if (mProdutos.get(i).id == p.id) lstProdutos.setSelectedIndex(i);
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    /** Pesquisa um produto de venda do NewSystem (tabela produtos). */
+    private estoque.EstoqueMateriaisRepository.Produto escolherProdutoVenda() {
+        String termo = JOptionPane.showInputDialog(this, "Pesquisar produto de venda (descrição, código ou EAN):", "CHOPP");
+        if (termo == null || termo.trim().isEmpty()) return null;
+        try {
+            List<estoque.EstoqueMateriaisRepository.Produto> l = new estoque.EstoqueMateriaisRepository().pesquisar(termo);
+            l.removeIf(x -> x.controlaUnidades || !x.ativo);
+            if (l.isEmpty()) {
+                aviso("Nenhum produto ativo encontrado (equipamentos controlados por unidade não aparecem).");
+                return null;
+            }
+            JList<estoque.EstoqueMateriaisRepository.Produto> lista = new JList<>(
+                    l.toArray(new estoque.EstoqueMateriaisRepository.Produto[0]));
+            lista.setSelectedIndex(0);
+            JScrollPane sp = new JScrollPane(lista);
+            sp.setPreferredSize(new Dimension(560, 300));
+            if (JOptionPane.showConfirmDialog(this, sp, "Escolha o produto de venda", JOptionPane.OK_CANCEL_OPTION,
+                    JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return null;
+            return lista.getSelectedValue();
+        } catch (Exception ex) {
+            erro(ex);
+            return null;
+        }
+    }
+
+    private void adicionarItemFormula() {
+        Produto p = lstProdutos.getSelectedValue();
+        if (p == null) {
+            aviso("Selecione o produto fabricado.");
+            return;
+        }
+        try {
+            JComboBox<Insumo> cb = new JComboBox<>();
+            for (Insumo i : repo.insumos(null, true)) cb.addItem(i);
+            JComboBox<String> etapa = new JComboBox<>(ManufaturaRepository.ETAPAS);
+            JTextField qtd = new JTextField(10);
+            JPanel f = formulario(new String[]{"Insumo", "Etapa", "Quantidade por lote de " + n3(p.volumeLote) + " L"},
+                    new JComponent[]{cb, etapa, qtd});
+            if (JOptionPane.showConfirmDialog(this, f, "Adicionar insumo à fórmula", JOptionPane.OK_CANCEL_OPTION,
+                    JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
+            Insumo i = (Insumo) cb.getSelectedItem();
+            if (i == null) throw new Exception("Cadastre o insumo primeiro.");
+            repo.adicionarItemFormula(p.id, i.id, num(qtd.getText()), (String) etapa.getSelectedItem());
+            carregarFormula();
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    private ItemFormula itemFormulaSelecionado() {
+        int r = tFormula.getSelectedRow();
+        if (r < 0 || listaFormula == null) {
+            aviso("Selecione um item da fórmula.");
+            return null;
+        }
+        return listaFormula.get(tFormula.convertRowIndexToModel(r));
+    }
+
+    private void alterarItemFormula() {
+        ItemFormula it = itemFormulaSelecionado();
+        if (it == null) return;
+        JComboBox<String> etapa = new JComboBox<>(ManufaturaRepository.ETAPAS);
+        etapa.setSelectedItem(it.etapa);
+        JTextField qtd = new JTextField(n4(it.quantidade), 10);
+        if (JOptionPane.showConfirmDialog(this, formulario(new String[]{"Insumo", "Etapa", "Quantidade por lote"},
+                        new JComponent[]{new JLabel(it.insumo + " (" + it.unidade + ")"), etapa, qtd}),
+                "Alterar item da fórmula", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
+        try {
+            repo.alterarItemFormula(it.id, num(qtd.getText()), (String) etapa.getSelectedItem());
+            carregarFormula();
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    private void excluirItemFormula() {
+        ItemFormula it = itemFormulaSelecionado();
+        if (it == null) return;
+        if (JOptionPane.showConfirmDialog(this, "Retirar " + it.insumo + " da fórmula?", "Fórmula",
+                JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+        try {
+            repo.excluirItemFormula(it.id);
+            carregarFormula();
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    // =====================================================================
+    // FICHA DE CUSTO
+    // =====================================================================
+    private JComponent criarFicha() {
+        JPanel barra = barra();
+        barra.add(new JLabel("Produto:"));
+        cbFichaProduto.setPreferredSize(new Dimension(320, 26));
+        barra.add(cbFichaProduto);
+        barra.add(new JLabel("Volume do lote (L, vazio = padrão):"));
+        barra.add(txtFichaVolume);
+        barra.add(botao("Calcular", this::calcularFicha));
+        barra.add(botao("Exportar planilha (Excel)", this::exportarFicha));
+        cbFichaProduto.addActionListener(e -> { txtFichaVolume.setText(""); calcularFicha(); });
+        txtFichaVolume.addActionListener(e -> calcularFicha());
+        DefaultTableCellRenderer dir = new DefaultTableCellRenderer();
+        dir.setHorizontalAlignment(SwingConstants.RIGHT);
+        for (int c = 3; c <= 6; c++) tFicha.getColumnModel().getColumn(c).setCellRenderer(dir);
+        tFicha.getColumnModel().getColumn(1).setPreferredWidth(320);
+        lblFichaTotais.setBorder(new EmptyBorder(10, 12, 12, 12));
+        lblFichaTotais.setFont(lblFichaTotais.getFont().deriveFont(14f));
+        JPanel centro = new JPanel(new BorderLayout());
+        centro.add(rolagem(tFicha, "Planilha detalhada do custo do lote"), BorderLayout.CENTER);
+        centro.add(lblFichaTotais, BorderLayout.SOUTH);
+        return comBarra(barra, centro);
+    }
+
+    private boolean carregandoCombo;
+
+    private void carregarComboFicha() throws Exception {
+        Produto sel = (Produto) cbFichaProduto.getSelectedItem();
+        carregandoCombo = true;
+        cbFichaProduto.removeAllItems();
+        for (Produto p : repo.produtos(true)) cbFichaProduto.addItem(p);
+        carregandoCombo = false;
+        if (sel != null) selecionarFicha(sel.id);
+        else calcularFicha();
+    }
+
+    private void selecionarFicha(int produtoId) {
+        try {
+            if (cbFichaProduto.getItemCount() == 0) carregarComboFicha();
+        } catch (Exception ex) {
+            erro(ex);
+        }
+        for (int i = 0; i < cbFichaProduto.getItemCount(); i++) {
+            if (cbFichaProduto.getItemAt(i).id == produtoId) {
+                cbFichaProduto.setSelectedIndex(i);
+                break;
+            }
+        }
+        calcularFicha();
+    }
+
+    private void calcularFicha() {
+        if (carregandoCombo) return;
+        Produto p = (Produto) cbFichaProduto.getSelectedItem();
+        mFicha.setRowCount(0);
+        fichaAtual = null;
+        if (p == null) {
+            lblFichaTotais.setText(" ");
+            return;
+        }
+        try {
+            double vol = txtFichaVolume.getText().trim().isEmpty() ? 0 : num(txtFichaVolume.getText());
+            FichaCusto f = repo.fichaCusto(p.id, vol);
+            fichaAtual = f;
+            String grupo = null;
+            for (LinhaCusto l : f.linhas) {
+                mFicha.addRow(new Object[]{l.grupo.equals(grupo) ? "" : l.grupo, l.descricao, l.unidade, n4(l.quantidade),
+                        n4(l.valorUnitario), n2(l.total), n2(l.pct) + "%"});
+                grupo = l.grupo;
+            }
+            mFicha.addRow(new Object[]{"", "", "", "", "", "", ""});
+            mFicha.addRow(new Object[]{"SUBTOTAIS", "Insumos", "", "", "", n2(f.insumos), pct(f.insumos, f.total)});
+            mFicha.addRow(new Object[]{"", "Mão de obra (hora homem)", "", "", "", n2(f.maoDeObra), pct(f.maoDeObra, f.total)});
+            mFicha.addRow(new Object[]{"", "Energia elétrica", "", "", "", n2(f.energia), pct(f.energia, f.total)});
+            mFicha.addRow(new Object[]{"", "Aluguel", "", "", "", n2(f.aluguel), pct(f.aluguel, f.total)});
+            mFicha.addRow(new Object[]{"", "Despesas fixas", "", "", "", n2(f.fixos), pct(f.fixos, f.total)});
+            mFicha.addRow(new Object[]{"TOTAL", "Custo total do lote", "", "", "", n2(f.total), "100,00%"});
+            lblFichaTotais.setText("<html>Lote de <b>" + n3(f.volumeLote) + " L</b> · rendimento " + n2(p.rendimentoPct)
+                    + "% = <b>" + n3(f.litrosProduzidos) + " L</b> produzidos = <b>" + n3(f.unidades) + "</b> unidades de "
+                    + n3(p.litrosPorUnidade) + " L<br>Custo total: <b>R$ " + n2(f.total) + "</b> &nbsp;·&nbsp; Custo por litro: "
+                    + "<b>R$ " + n4(f.custoLitro) + "</b> &nbsp;·&nbsp; Custo por unidade: <b>R$ " + n4(f.custoUnidade)
+                    + "</b><br>Preço sugerido (margem " + n2(f.margemPct) + "%): <b style='color:#1F4E79'>R$ "
+                    + n2(f.precoSugeridoLitro) + " / litro</b> &nbsp;·&nbsp; <b style='color:#1F4E79'>R$ "
+                    + n2(f.precoSugeridoUnidade) + " / unidade</b></html>");
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    /** Planilha .csv (separador ; e acentos em UTF-8 com BOM) que o Excel abre direto. */
+    private void exportarFicha() {
+        if (fichaAtual == null) {
+            aviso("Calcule a ficha primeiro.");
+            return;
+        }
+        FichaCusto f = fichaAtual;
+        JFileChooser fc = new JFileChooser();
+        fc.setSelectedFile(new File("FICHA-CUSTO-" + f.produto.descricao.replaceAll("[^A-Za-z0-9]+", "-") + "-"
+                + new SimpleDateFormat("yyyyMMdd").format(new Date()) + ".csv"));
+        if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        File arq = fc.getSelectedFile();
+        try (PrintWriter w = new PrintWriter(new OutputStreamWriter(new java.io.FileOutputStream(arq), StandardCharsets.UTF_8))) {
+            w.print('﻿');
+            w.println("FICHA DE CUSTO;" + f.produto.descricao);
+            w.println("Data;" + DH.format(new Date()) + ";Volume do lote (L);" + n3(f.volumeLote) + ";Litros produzidos;"
+                    + n3(f.litrosProduzidos) + ";Unidades;" + n3(f.unidades));
+            w.println();
+            w.println("Grupo;Descrição;Un;Quantidade;Valor unitário (R$);Total (R$);% do custo");
+            for (LinhaCusto l : f.linhas) {
+                w.println(l.grupo + ";" + l.descricao + ";" + l.unidade + ";" + n4(l.quantidade) + ";" + n4(l.valorUnitario)
+                        + ";" + n2(l.total) + ";" + n2(l.pct));
+            }
+            w.println();
+            w.println(";Insumos;;;;" + n2(f.insumos));
+            w.println(";Mão de obra;;;;" + n2(f.maoDeObra));
+            w.println(";Energia elétrica;;;;" + n2(f.energia));
+            w.println(";Aluguel;;;;" + n2(f.aluguel));
+            w.println(";Despesas fixas;;;;" + n2(f.fixos));
+            w.println("TOTAL;Custo total do lote;;;;" + n2(f.total));
+            w.println(";Custo por litro;;;;" + n4(f.custoLitro));
+            w.println(";Custo por unidade;;;;" + n4(f.custoUnidade));
+            w.println(";Preço sugerido por litro (margem " + n2(f.margemPct) + "%);;;;" + n2(f.precoSugeridoLitro));
+            w.println(";Preço sugerido por unidade;;;;" + n2(f.precoSugeridoUnidade));
+        } catch (Exception ex) {
+            erro(ex);
+            return;
+        }
+        try { Desktop.getDesktop().open(arq); } catch (Exception ex) { info("Planilha gravada em " + arq.getAbsolutePath()); }
+    }
+
+    // =====================================================================
+    // LOTES
+    // =====================================================================
+    private JComponent criarLotes() {
+        JPanel barra = barra();
+        barra.add(new JLabel("Situação:"));
+        barra.add(cbStatusLote);
+        cbStatusLote.addActionListener(e -> recarregarAbaAtual());
+        barra.add(botao("Novo lote de fabricação", this::novoLote));
+        barra.add(botao("Fim da produção → Quarentena", this::enviarQuarentena));
+        barra.add(botao("Reprovar lote", () -> reprovar(loteSelecionado(tLotes, listaLotes))));
+        barra.add(botao("Detalhes / custo do lote", () -> detalhesLote(loteSelecionado(tLotes, listaLotes))));
+        return comBarra(barra, rolagem(tLotes, "Lotes de fabricação"));
+    }
+
+    private void carregarLotes() throws Exception {
+        String st = (String) cbStatusLote.getSelectedItem();
+        listaLotes = repo.lotes("TODOS".equals(st) ? null : st);
+        mLotes.setRowCount(0);
+        for (Lote l : listaLotes) {
+            mLotes.addRow(new Object[]{l.numero, l.produto, l.status, dh(l.dataInicio), n3(l.volumePrevisto),
+                    l.volumeReal > 0 ? n3(l.volumeReal) : "", l.unidades > 0 ? n3(l.unidades) : "",
+                    l.custoTotal > 0 ? n2(l.custoTotal) : "", l.custoLitro > 0 ? n4(l.custoLitro) : "",
+                    l.liberacaoPrevista == null ? "" : D.format(l.liberacaoPrevista), dh(l.dataLiberacao), l.usuario});
+        }
+    }
+
+    private Lote loteSelecionado(JTable t, List<Lote> lista) {
+        int r = t.getSelectedRow();
+        if (r < 0 || lista == null) {
+            aviso("Selecione um lote na lista.");
+            return null;
+        }
+        return lista.get(t.convertRowIndexToModel(r));
+    }
+
+    private void novoLote() {
+        try {
+            List<Produto> prods = repo.produtos(true);
+            if (prods.isEmpty()) {
+                aviso("Cadastre um produto fabricado com fórmula primeiro.");
+                return;
+            }
+            JComboBox<Produto> cb = new JComboBox<>(prods.toArray(new Produto[0]));
+            JTextField vol = new JTextField(n3(prods.get(0).volumeLote), 10);
+            cb.addActionListener(e -> vol.setText(n3(((Produto) cb.getSelectedItem()).volumeLote)));
+            JTextField obs = new JTextField(30);
+            JPanel f = formulario(new String[]{"Produto", "Volume do lote (L)", "Observação (tanque, receita...)"},
+                    new JComponent[]{cb, vol, obs});
+            f.add(new JLabel("<html><i>Ao gravar, os insumos da fórmula saem do estoque (proporcional ao volume).</i></html>"));
+            if (JOptionPane.showConfirmDialog(this, f, "Novo lote de fabricação", JOptionPane.OK_CANCEL_OPTION,
+                    JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
+            Produto p = (Produto) cb.getSelectedItem();
+            double v = num(vol.getText());
+            Lote l;
+            try {
+                l = repo.criarLote(p.id, v, usuario, obs.getText(), false);
+            } catch (ManufaturaRepository.FaltaInsumoException fe) {
+                if (JOptionPane.showConfirmDialog(this, fe.getMessage() + "\n\nProduzir mesmo assim? (o estoque desses "
+                        + "insumos fica negativo até lançar a entrada)", "Insumos insuficientes", JOptionPane.YES_NO_OPTION,
+                        JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) return;
+                l = repo.criarLote(p.id, v, usuario, obs.getText(), true);
+            }
+            cbStatusLote.setSelectedItem("TODOS");
+            carregarLotes();
+            info("Lote " + l.numero + " aberto: " + n3(l.volumePrevisto) + " L de " + l.produto
+                    + ".\nOs insumos já saíram do estoque. No fim da produção use \"Fim da produção → Quarentena\".");
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    private void enviarQuarentena() {
+        Lote l = loteSelecionado(tLotes, listaLotes);
+        if (l == null) return;
+        if (!ManufaturaRepository.PRODUCAO.equals(l.status)) {
+            aviso("Só lotes em PRODUCAO vão para a quarentena.");
+            return;
+        }
+        try {
+            Produto p = repo.produto(l.produtoId);
+            double fator = l.volumePrevisto / p.volumeLote;
+            JTextField vol = new JTextField(n3(l.volumePrevisto * p.rendimentoPct / 100.0), 10),
+                    hh = new JTextField(n2(p.horasHomemLote * fator), 8), kwh = new JTextField(n2(p.kwhLote * fator), 8);
+            JPanel f = formulario(new String[]{"Lote", "Volume real envasado (L)", "Horas homem gastas", "Energia gasta (kWh)"},
+                    new JComponent[]{new JLabel(l.numero + " - " + l.produto), vol, hh, kwh});
+            f.add(new JLabel("<html><i>O custo real do lote é calculado agora. Quarentena de " + p.diasQuarentena
+                    + " dias.</i></html>"));
+            if (JOptionPane.showConfirmDialog(this, f, "Fim da produção → Quarentena", JOptionPane.OK_CANCEL_OPTION,
+                    JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
+            Lote r = repo.enviarQuarentena(l.id, num(vol.getText()), num(hh.getText()), num(kwh.getText()), usuario);
+            carregarLotes();
+            info("Lote " + r.numero + " em quarentena até " + D.format(r.liberacaoPrevista) + ".\nCusto total R$ "
+                    + n2(r.custoTotal) + " · R$ " + n4(r.custoLitro) + " por litro.");
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    private void detalhesLote(Lote l) {
+        if (l == null) return;
+        try {
+            StringBuilder sb = new StringBuilder("<html><h3 style='margin:0'>Lote " + l.numero + " - " + l.produto + "</h3>")
+                    .append("Situação: <b>").append(l.status).append("</b><br>Início: ").append(dh(l.dataInicio))
+                    .append(" · por ").append(l.usuario).append("<br>Volume previsto: ").append(n3(l.volumePrevisto))
+                    .append(" L · real: ").append(n3(l.volumeReal)).append(" L · unidades: ").append(n3(l.unidades))
+                    .append("<br><br><b>Insumos consumidos</b><table border=0 cellpadding=2>");
+            for (Object[] o : repo.insumosDoLote(l.id)) {
+                sb.append("<tr><td>").append(o[0]).append("</td><td align=right>").append(n4((Double) o[2])).append(" ")
+                        .append(o[1]).append("</td><td align=right>R$ ").append(n4((Double) o[3])).append("</td><td align=right>R$ ")
+                        .append(n2((Double) o[4])).append("</td></tr>");
+            }
+            sb.append("</table>");
+            if (l.custoTotal > 0) {
+                sb.append("<br><b>Custo real</b>: insumos R$ ").append(n2(l.custoInsumos)).append(" · mão de obra R$ ")
+                        .append(n2(l.custoMaoObra)).append(" · energia R$ ").append(n2(l.custoEnergia))
+                        .append(" · aluguel e fixos R$ ").append(n2(l.custoRateio)).append("<br>Total <b>R$ ")
+                        .append(n2(l.custoTotal)).append("</b> · <b>R$ ").append(n4(l.custoLitro)).append(" por litro</b>");
+            }
+            if (!l.liberadoPor.isEmpty()) sb.append("<br><br>").append(ManufaturaRepository.REPROVADO.equals(l.status)
+                    ? "Reprovado" : "Liberado").append(" por ").append(l.liberadoPor).append(" em ").append(dh(l.dataLiberacao));
+            if (!l.documentoEstoque.isEmpty()) sb.append("<br>Entrada no estoque: ").append(l.documentoEstoque);
+            if (!l.motivoReprovacao.isEmpty()) sb.append("<br>Motivo da reprovação: ").append(l.motivoReprovacao);
+            if (!l.obs.isEmpty()) sb.append("<br>Obs.: ").append(l.obs);
+            JOptionPane.showMessageDialog(this, new JLabel(sb.append("</html>").toString()), "Lote " + l.numero,
+                    JOptionPane.PLAIN_MESSAGE);
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    private void reprovar(Lote l) {
+        if (l == null) return;
+        String motivo = JOptionPane.showInputDialog(this, "Motivo da reprovação do lote " + l.numero
+                + " (nada entra no estoque):", "Reprovar lote", JOptionPane.WARNING_MESSAGE);
+        if (motivo == null) return;
+        try {
+            repo.reprovarLote(l.id, motivo, administrador);
+            recarregarAbaAtual();
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    // =====================================================================
+    // QUARENTENA
+    // =====================================================================
+    private JComponent criarQuarentena() {
+        JPanel barra = barra();
+        barra.add(botao("Liberar lote → estoque de venda", this::liberar));
+        barra.add(botao("Reprovar lote", () -> reprovar(loteSelecionado(tQuarentena, listaQuarentena))));
+        barra.add(botao("Detalhes / custo do lote", () -> detalhesLote(loteSelecionado(tQuarentena, listaQuarentena))));
+        return comBarra(barra, rolagem(tQuarentena, "Lotes em quarentena (aguardando análise e liberação)"));
+    }
+
+    private void carregarQuarentena() throws Exception {
+        listaQuarentena = repo.lotes(ManufaturaRepository.QUARENTENA);
+        mQuarentena.setRowCount(0);
+        Date hoje = new Date();
+        for (Lote l : listaQuarentena) {
+            Produto p = repo.produto(l.produtoId);
+            boolean pronto = l.liberacaoPrevista == null || !l.liberacaoPrevista.after(hoje);
+            mQuarentena.addRow(new Object[]{l.numero, l.produto, dh(l.dataQuarentena),
+                    l.liberacaoPrevista == null ? "" : D.format(l.liberacaoPrevista),
+                    pronto ? "Pronto para liberar" : "Aguardando prazo", n3(l.volumeReal), n3(l.unidades), n4(l.custoLitro),
+                    p == null || p.controleProduto == null ? "(nenhum: só registra)" : p.controleProduto + " - "
+                            + p.descricaoProdutoVenda});
+        }
+    }
+
+    private void liberar() {
+        Lote l = loteSelecionado(tQuarentena, listaQuarentena);
+        if (l == null) return;
+        try {
+            Produto p = repo.produto(l.produtoId);
+            String destino = p.controleProduto == null
+                    ? "Este produto não está ligado a um produto de venda: o lote só fica registrado como liberado."
+                    : "Entram " + n3(l.unidades) + " unidades no estoque de " + p.controleProduto + " - "
+                    + p.descricaoProdutoVenda + " (ficha Kardex: Entrada de produção).";
+            String aviso = l.liberacaoPrevista != null && l.liberacaoPrevista.after(new Date())
+                    ? "\n\nATENÇÃO: a quarentena vai até " + D.format(l.liberacaoPrevista) + "." : "";
+            JTextField obs = new JTextField(30);
+            JPanel f = formulario(new String[]{"Lote", "", "Análise / observação"},
+                    new JComponent[]{new JLabel(l.numero + " - " + l.produto), new JLabel("<html>" + destino
+                            + aviso.replace("\n", "<br>") + "</html>"), obs});
+            if (JOptionPane.showConfirmDialog(this, f, "Liberar lote da quarentena", JOptionPane.OK_CANCEL_OPTION,
+                    JOptionPane.QUESTION_MESSAGE) != JOptionPane.OK_OPTION) return;
+            Lote r = repo.liberarLote(l.id, usuario, administrador, obs.getText());
+            carregarQuarentena();
+            info("Lote " + r.numero + " liberado." + (r.documentoEstoque.isEmpty() ? "" : "\nEstoque atualizado ("
+                    + r.documentoEstoque + ")."));
+        } catch (Exception ex) {
+            erro(ex);
+        }
+    }
+
+    // =====================================================================
+    // CUSTOS INDIRETOS (parâmetros)
+    // =====================================================================
+    private JComponent criarParametros() {
+        JTable t = new JTable(mParam);
+        t.setRowHeight(26);
+        t.removeColumn(t.getColumnModel().getColumn(2));
+        t.getColumnModel().getColumn(0).setPreferredWidth(520);
+        JPanel barra = barra();
+        barra.add(botao("Gravar", () -> {
+            if (t.isEditing()) t.getCellEditor().stopCellEditing();
+            try {
+                for (int r = 0; r < mParam.getRowCount(); r++) {
+                    repo.salvarParametro((String) mParam.getValueAt(r, 2), num(String.valueOf(mParam.getValueAt(r, 1))));
+                }
+                carregarParametros();
+                info("Custos indiretos gravados. As próximas fichas de custo e lotes usam os valores novos.");
+            } catch (Exception ex) {
+                erro(ex);
+            }
+        }));
+        JLabel ajuda = new JLabel("<html>Aluguel e despesas fixas são divididos pela produção mensal em litros e cobrados "
+                + "por litro produzido. Hora homem e energia são cobradas pelas horas e kWh de cada lote (cadastro do produto "
+                + "ou valor real informado no fim da produção).</html>");
+        ajuda.setBorder(new EmptyBorder(8, 10, 8, 10));
+        JPanel c = new JPanel(new BorderLayout());
+        c.add(rolagem(t, "Custos indiretos (clique no valor para alterar)"), BorderLayout.CENTER);
+        c.add(ajuda, BorderLayout.SOUTH);
+        return comBarra(barra, c);
+    }
+
+    private void carregarParametros() throws Exception {
+        mParam.setRowCount(0);
+        for (Map.Entry<String, Object[]> e : repo.parametros().entrySet()) {
+            mParam.addRow(new Object[]{e.getValue()[1], n4((Double) e.getValue()[0]), e.getKey()});
+        }
+    }
+
+    // =====================================================================
+    // AUXILIARES DE TELA
+    // =====================================================================
+    private static DefaultTableModel modelo(String... colunas) {
+        return new DefaultTableModel(colunas, 0) {
+            @Override public boolean isCellEditable(int r, int c) { return false; }
+        };
+    }
+
+    private static JTable tabela(DefaultTableModel m) {
+        JTable t = new JTable(m);
+        t.setRowHeight(24);
+        t.setAutoCreateRowSorter(true);
+        t.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        t.getTableHeader().setFont(t.getTableHeader().getFont().deriveFont(Font.BOLD));
+        return t;
+    }
+
+    private static JScrollPane rolagem(JComponent c, String titulo) {
+        JScrollPane sp = new JScrollPane(c);
+        sp.setBorder(new TitledBorder(titulo));
+        return sp;
+    }
+
+    private static JPanel barra() {
+        JPanel b = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 6));
+        b.setBackground(new Color(0xE8EDF3));
+        return b;
+    }
+
+    private static JComponent comBarra(JPanel barra, JComponent centro) {
+        JPanel p = new JPanel(new BorderLayout());
+        p.add(barra, BorderLayout.NORTH);
+        p.add(centro, BorderLayout.CENTER);
+        return p;
+    }
+
+    private static JButton botao(String texto, Runnable acao) {
+        JButton b = new JButton(texto);
+        b.addActionListener(e -> acao.run());
+        return b;
+    }
+
+    private static JPanel formulario(String[] rotulos, JComponent[] campos) {
+        JPanel p = new JPanel(new GridBagLayout());
+        GridBagConstraints g = new GridBagConstraints();
+        g.insets = new Insets(4, 4, 4, 4);
+        g.anchor = GridBagConstraints.WEST;
+        for (int i = 0; i < rotulos.length; i++) {
+            g.gridx = 0;
+            g.gridy = i;
+            g.fill = GridBagConstraints.NONE;
+            p.add(new JLabel(rotulos[i]), g);
+            g.gridx = 1;
+            g.fill = GridBagConstraints.HORIZONTAL;
+            p.add(campos[i], g);
+        }
+        return new JPanel(new BorderLayout()) {{
+            setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
+            add(p);
+        }};
+    }
+
+    /** Aceita 905 | 905,5 | 1.149,25 | 905.5 */
+    static double num(String s) throws Exception {
+        String t = s == null ? "" : s.trim().replace("R$", "").replace("%", "").replace(" ", "");
+        if (t.isEmpty()) return 0;
+        if (t.contains(",")) t = t.replace(".", "").replace(",", ".");
+        else if (t.matches("\\d{1,3}(\\.\\d{3})+")) t = t.replace(".", "");
+        try {
+            return Double.parseDouble(t);
+        } catch (NumberFormatException e) {
+            throw new Exception("Número inválido: " + s);
+        }
+    }
+
+    private static String fmt(double v, String padrao) { return new DecimalFormat(padrao, DecimalFormatSymbols.getInstance(BR)).format(v); }
+
+    static String n2(double v) { return fmt(v, "#,##0.00"); }
+
+    static String n3(double v) { return fmt(v, "#,##0.###"); }
+
+    static String n4(double v) { return fmt(v, "#,##0.00##"); }
+
+    private static String pct(double v, double total) { return total > 0 ? n2(v * 100 / total) + "%" : ""; }
+
+    private static String dh(Date d) { return d == null ? "" : DH.format(d); }
+
+    private void aviso(String m) { JOptionPane.showMessageDialog(this, m, "Manufatura", JOptionPane.WARNING_MESSAGE); }
+
+    private void info(String m) { JOptionPane.showMessageDialog(this, m, "Manufatura", JOptionPane.INFORMATION_MESSAGE); }
+
+    private void erro(Exception ex) {
+        String m = ex.getMessage() == null ? ex.toString() : ex.getMessage();
+        JOptionPane.showMessageDialog(this, m, "Manufatura", JOptionPane.ERROR_MESSAGE);
+    }
+}

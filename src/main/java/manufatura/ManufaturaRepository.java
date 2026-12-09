@@ -1,0 +1,985 @@
+package manufatura;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.sql.Timestamp;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 1.34.0 - MANUFATURA (fábrica de cerveja).
+ *
+ * Tabelas próprias (prefixo fab_), sem alterar a tabela produtos:
+ *  - fab_insumo / fab_insumo_mov : cadastro e estoque dos insumos (malte, lúpulo, fermento, água, embalagens...)
+ *  - fab_produto / fab_formula_item : produto fabricado e sua fórmula (composição por lote)
+ *  - fab_parametro : custos indiretos (hora homem, kWh, aluguel, despesas fixas, produção mensal, margem)
+ *  - fab_lote / fab_lote_insumo : lote de fabricação (produção -> quarentena -> liberado / reprovado)
+ *
+ * Quando o lote é LIBERADO da quarentena, a cerveja entra no estoque do produto de venda ligado
+ * (produtos.controle) com ficha Kardex ENTRADA_PRODUCAO.
+ */
+public class ManufaturaRepository {
+
+    // ---- status do lote
+    public static final String PRODUCAO = "PRODUCAO";
+    public static final String QUARENTENA = "QUARENTENA";
+    public static final String LIBERADO = "LIBERADO";
+    public static final String REPROVADO = "REPROVADO";
+    public static final String CANCELADO = "CANCELADO";
+
+    public static final String[] CATEGORIAS = {"MALTE", "LUPULO", "FERMENTO", "AGUA", "ADJUNTO", "QUIMICO",
+            "EMBALAGEM", "OUTROS"};
+    public static final String[] ETAPAS = {"BRASSAGEM", "FERVURA", "FERMENTACAO", "MATURACAO", "ENVASE"};
+
+    // ---- parâmetros de custo
+    public static final String P_HORA_HOMEM = "valor_hora_homem";
+    public static final String P_KWH = "valor_kwh";
+    public static final String P_ALUGUEL = "aluguel_mensal";
+    public static final String P_FIXOS = "despesas_fixas_mensal";
+    public static final String P_PRODUCAO_MENSAL = "producao_mensal_litros";
+    public static final String P_MARGEM = "margem_lucro_pct";
+
+    private static volatile boolean estruturaOk = false;
+
+    // =====================================================================
+    // MODELOS
+    // =====================================================================
+    public static class Insumo {
+        public int id;
+        public String codigo = "", descricao = "", categoria = "OUTROS", unidade = "KG", fornecedor = "";
+        public double custoUnitario, estoque, estoqueMinimo;
+        public boolean ativo = true;
+
+        @Override public String toString() { return descricao + " (" + unidade + ")"; }
+    }
+
+    public static class Produto {
+        public int id;
+        public String codigo = "", descricao = "", estilo = "", obs = "";
+        public double volumeLote = 100, litrosPorUnidade = 1, rendimentoPct = 100, horasHomemLote, kwhLote;
+        public int diasFermentacao, diasMaturacao, diasQuarentena;
+        public Integer controleProduto;          // produto de venda (tabela produtos) que recebe o estoque
+        public String descricaoProdutoVenda = "";
+        public boolean ativo = true;
+
+        @Override public String toString() { return descricao; }
+    }
+
+    public static class ItemFormula {
+        public int id, insumoId;
+        public String insumo = "", unidade = "", categoria = "", etapa = "BRASSAGEM";
+        public double quantidade, custoUnitario;
+
+        public double total() { return arred2(quantidade * custoUnitario); }
+    }
+
+    /** Linha da ficha de custo (planilha detalhada). */
+    public static class LinhaCusto {
+        public String grupo, descricao, unidade;
+        public double quantidade, valorUnitario, total;
+        public double pct;   // % do custo total
+
+        LinhaCusto(String grupo, String descricao, String unidade, double quantidade, double valorUnitario) {
+            this.grupo = grupo; this.descricao = descricao; this.unidade = unidade;
+            this.quantidade = quantidade; this.valorUnitario = valorUnitario;
+            this.total = arred2(quantidade * valorUnitario);
+        }
+    }
+
+    public static class FichaCusto {
+        public Produto produto;
+        public double volumeLote, litrosProduzidos, unidades;
+        public final List<LinhaCusto> linhas = new ArrayList<>();
+        public double insumos, maoDeObra, energia, aluguel, fixos, total;
+        public double custoLitro, custoUnidade, margemPct, precoSugeridoLitro, precoSugeridoUnidade;
+    }
+
+    public static class Lote {
+        public int id, produtoId;
+        public String numero = "", produto = "", status = PRODUCAO, usuario = "", obs = "", motivoReprovacao = "";
+        public Date dataInicio, dataQuarentena, liberacaoPrevista, dataLiberacao;
+        public double volumePrevisto, volumeReal, horasHomem, kwh, unidades;
+        public double custoInsumos, custoMaoObra, custoEnergia, custoRateio, custoTotal, custoLitro;
+        public String liberadoPor = "", documentoEstoque = "";
+    }
+
+    // =====================================================================
+    // ESTRUTURA + DADOS INICIAIS
+    // =====================================================================
+    Connection conexao() throws SQLException {
+        Connection c = util.Conexao.getConexao();
+        if (c == null) throw new SQLException("util.Conexao.getConexao() retornou null.");
+        garantirEstrutura(c);
+        return c;
+    }
+
+    public static synchronized void garantirEstrutura(Connection c) throws SQLException {
+        if (estruturaOk) return;
+        try (Statement st = c.createStatement()) {
+            st.execute("CREATE TABLE IF NOT EXISTS fab_insumo ("
+                    + " id INT AUTO_INCREMENT PRIMARY KEY, codigo VARCHAR(30) NULL, descricao VARCHAR(120) NOT NULL,"
+                    + " categoria VARCHAR(20) NOT NULL DEFAULT 'OUTROS', unidade VARCHAR(10) NOT NULL DEFAULT 'KG',"
+                    + " custo_unitario DECIMAL(15,4) NOT NULL DEFAULT 0, estoque DECIMAL(15,3) NOT NULL DEFAULT 0,"
+                    + " estoque_minimo DECIMAL(15,3) NOT NULL DEFAULT 0, fornecedor VARCHAR(120) NULL,"
+                    + " ativo TINYINT(1) NOT NULL DEFAULT 1, KEY idx_fab_insumo_desc (descricao))");
+            st.execute("CREATE TABLE IF NOT EXISTS fab_insumo_mov ("
+                    + " id BIGINT AUTO_INCREMENT PRIMARY KEY, insumo_id INT NOT NULL,"
+                    + " data_hora DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, tipo VARCHAR(20) NOT NULL,"
+                    + " quantidade DECIMAL(15,3) NOT NULL, custo_unitario DECIMAL(15,4) NULL,"
+                    + " saldo_anterior DECIMAL(15,3) NULL, saldo_posterior DECIMAL(15,3) NULL,"
+                    + " documento VARCHAR(80) NULL, lote_id INT NULL, usuario VARCHAR(60) NULL, obs VARCHAR(200) NULL,"
+                    + " KEY idx_fab_mov_insumo (insumo_id, data_hora), KEY idx_fab_mov_lote (lote_id))");
+            st.execute("CREATE TABLE IF NOT EXISTS fab_produto ("
+                    + " id INT AUTO_INCREMENT PRIMARY KEY, codigo VARCHAR(30) NULL, descricao VARCHAR(120) NOT NULL,"
+                    + " estilo VARCHAR(60) NULL, volume_lote DECIMAL(15,3) NOT NULL DEFAULT 100,"
+                    + " litros_por_unidade DECIMAL(15,3) NOT NULL DEFAULT 1, rendimento_pct DECIMAL(7,2) NOT NULL DEFAULT 100,"
+                    + " horas_homem_lote DECIMAL(10,2) NOT NULL DEFAULT 0, kwh_lote DECIMAL(12,2) NOT NULL DEFAULT 0,"
+                    + " dias_fermentacao INT NOT NULL DEFAULT 0, dias_maturacao INT NOT NULL DEFAULT 0,"
+                    + " dias_quarentena INT NOT NULL DEFAULT 0, controle_produto INT NULL, obs VARCHAR(500) NULL,"
+                    + " ativo TINYINT(1) NOT NULL DEFAULT 1)");
+            st.execute("CREATE TABLE IF NOT EXISTS fab_formula_item ("
+                    + " id INT AUTO_INCREMENT PRIMARY KEY, produto_id INT NOT NULL, insumo_id INT NOT NULL,"
+                    + " quantidade DECIMAL(15,4) NOT NULL, etapa VARCHAR(20) NOT NULL DEFAULT 'BRASSAGEM',"
+                    + " KEY idx_fab_formula (produto_id))");
+            st.execute("CREATE TABLE IF NOT EXISTS fab_parametro ("
+                    + " chave VARCHAR(40) NOT NULL PRIMARY KEY, valor DECIMAL(15,4) NOT NULL DEFAULT 0,"
+                    + " descricao VARCHAR(150) NULL)");
+            st.execute("CREATE TABLE IF NOT EXISTS fab_lote ("
+                    + " id INT AUTO_INCREMENT PRIMARY KEY, numero VARCHAR(20) NOT NULL, produto_id INT NOT NULL,"
+                    + " status VARCHAR(15) NOT NULL DEFAULT 'PRODUCAO', data_inicio DATETIME NOT NULL,"
+                    + " volume_previsto DECIMAL(15,3) NOT NULL, volume_real DECIMAL(15,3) NULL,"
+                    + " horas_homem DECIMAL(10,2) NULL, kwh DECIMAL(12,2) NULL, unidades DECIMAL(15,3) NULL,"
+                    + " data_quarentena DATETIME NULL, liberacao_prevista DATE NULL, data_liberacao DATETIME NULL,"
+                    + " custo_insumos DECIMAL(15,2) NULL, custo_mao_obra DECIMAL(15,2) NULL, custo_energia DECIMAL(15,2) NULL,"
+                    + " custo_rateio DECIMAL(15,2) NULL, custo_total DECIMAL(15,2) NULL, custo_litro DECIMAL(15,4) NULL,"
+                    + " usuario VARCHAR(60) NULL, liberado_por VARCHAR(60) NULL, motivo_reprovacao VARCHAR(300) NULL,"
+                    + " documento_estoque VARCHAR(80) NULL, obs VARCHAR(500) NULL,"
+                    + " UNIQUE KEY uk_fab_lote_numero (numero), KEY idx_fab_lote_status (status))");
+            st.execute("CREATE TABLE IF NOT EXISTS fab_lote_insumo ("
+                    + " lote_id INT NOT NULL, insumo_id INT NOT NULL, quantidade DECIMAL(15,4) NOT NULL,"
+                    + " custo_unitario DECIMAL(15,4) NOT NULL, PRIMARY KEY (lote_id, insumo_id))");
+        }
+        popularDadosIniciais(c);
+        estruturaOk = true;
+    }
+
+    /** Parâmetros de custo e a fórmula básica de cerveja (malte, lúpulo, fermento e água), só se estiver vazio. */
+    private static void popularDadosIniciais(Connection c) throws SQLException {
+        parametroPadrao(c, P_HORA_HOMEM, 25.00, "Valor da hora homem (R$/h, com encargos)");
+        parametroPadrao(c, P_KWH, 0.95, "Valor do kWh da energia elétrica (R$)");
+        parametroPadrao(c, P_ALUGUEL, 5000.00, "Aluguel mensal da fábrica (R$)");
+        parametroPadrao(c, P_FIXOS, 1500.00, "Outras despesas fixas mensais: água, gás, limpeza, contador (R$)");
+        parametroPadrao(c, P_PRODUCAO_MENSAL, 10000.00, "Produção mensal média (litros) para ratear aluguel e fixos");
+        parametroPadrao(c, P_MARGEM, 100.00, "Margem sobre o custo para o preço sugerido (%)");
+
+        try (Statement st = c.createStatement(); ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM fab_produto")) {
+            if (rs.next() && rs.getInt(1) > 0) return;
+        }
+        int malte = inserirInsumoInicial(c, "MAL-001", "MALTE PILSEN", "MALTE", "KG", 6.50, 500, 100);
+        int lupulo = inserirInsumoInicial(c, "LUP-001", "LUPULO SAAZ (PELLET)", "LUPULO", "KG", 250.00, 5, 1);
+        int fermento = inserirInsumoInicial(c, "FER-001", "FERMENTO LAGER SECO", "FERMENTO", "KG", 900.00, 2, 0.5);
+        int agua = inserirInsumoInicial(c, "AGU-001", "AGUA TRATADA", "AGUA", "M3", 12.00, 0, 0);
+
+        int prod;
+        try (PreparedStatement ps = c.prepareStatement("INSERT INTO fab_produto (codigo, descricao, estilo, volume_lote,"
+                + " litros_por_unidade, rendimento_pct, horas_homem_lote, kwh_lote, dias_fermentacao, dias_maturacao,"
+                + " dias_quarentena, obs) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", Statement.RETURN_GENERATED_KEYS)) {
+            ps.setString(1, "CRV-PILSEN");
+            ps.setString(2, "CERVEJA PILSEN - FORMULA BASICA");
+            ps.setString(3, "Pilsen / Lager");
+            ps.setDouble(4, 500);
+            ps.setDouble(5, 1);
+            ps.setDouble(6, 92);
+            ps.setDouble(7, 12);
+            ps.setDouble(8, 180);
+            ps.setInt(9, 7);
+            ps.setInt(10, 14);
+            ps.setInt(11, 7);
+            ps.setString(12, "Fórmula básica de exemplo (lote de 500 L): malte, lúpulo, fermento e água. "
+                    + "Ajuste quantidades e custos para a sua receita.");
+            ps.executeUpdate();
+            try (ResultSet rs = ps.getGeneratedKeys()) { rs.next(); prod = rs.getInt(1); }
+        }
+        inserirItemFormula(c, prod, agua, 0.65, "BRASSAGEM");
+        inserirItemFormula(c, prod, malte, 100, "BRASSAGEM");
+        inserirItemFormula(c, prod, lupulo, 1.0, "FERVURA");
+        inserirItemFormula(c, prod, fermento, 0.5, "FERMENTACAO");
+    }
+
+    private static void parametroPadrao(Connection c, String chave, double valor, String desc) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "INSERT IGNORE INTO fab_parametro (chave, valor, descricao) VALUES (?,?,?)")) {
+            ps.setString(1, chave);
+            ps.setDouble(2, valor);
+            ps.setString(3, desc);
+            ps.executeUpdate();
+        }
+    }
+
+    private static int inserirInsumoInicial(Connection c, String cod, String desc, String cat, String un,
+                                            double custo, double estoque, double minimo) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("INSERT INTO fab_insumo (codigo, descricao, categoria, unidade,"
+                + " custo_unitario, estoque, estoque_minimo) VALUES (?,?,?,?,?,?,?)", Statement.RETURN_GENERATED_KEYS)) {
+            ps.setString(1, cod);
+            ps.setString(2, desc);
+            ps.setString(3, cat);
+            ps.setString(4, un);
+            ps.setDouble(5, custo);
+            ps.setDouble(6, estoque);
+            ps.setDouble(7, minimo);
+            ps.executeUpdate();
+            try (ResultSet rs = ps.getGeneratedKeys()) {
+                rs.next();
+                int id = rs.getInt(1);
+                if (estoque > 0) movimentoInsumo(c, id, "SALDO_INICIAL", estoque, custo, 0, estoque,
+                        "CARGA INICIAL", null, "SISTEMA", "Dados iniciais da Manufatura");
+                return id;
+            }
+        }
+    }
+
+    private static void inserirItemFormula(Connection c, int prod, int insumo, double qtd, String etapa)
+            throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "INSERT INTO fab_formula_item (produto_id, insumo_id, quantidade, etapa) VALUES (?,?,?,?)")) {
+            ps.setInt(1, prod);
+            ps.setInt(2, insumo);
+            ps.setDouble(3, qtd);
+            ps.setString(4, etapa);
+            ps.executeUpdate();
+        }
+    }
+
+    // =====================================================================
+    // PARÂMETROS
+    // =====================================================================
+    /** chave -> {valor, descricao} na ordem de cadastro. */
+    public Map<String, Object[]> parametros() throws SQLException {
+        Map<String, Object[]> m = new LinkedHashMap<>();
+        try (Connection c = conexao(); Statement st = c.createStatement();
+             ResultSet rs = st.executeQuery("SELECT chave, valor, descricao FROM fab_parametro")) {
+            while (rs.next()) m.put(rs.getString(1), new Object[]{rs.getDouble(2), rs.getString(3)});
+        }
+        // ordem fixa para a tela
+        Map<String, Object[]> ord = new LinkedHashMap<>();
+        for (String k : new String[]{P_HORA_HOMEM, P_KWH, P_ALUGUEL, P_FIXOS, P_PRODUCAO_MENSAL, P_MARGEM}) {
+            if (m.containsKey(k)) ord.put(k, m.remove(k));
+        }
+        ord.putAll(m);
+        return ord;
+    }
+
+    public void salvarParametro(String chave, double valor) throws SQLException {
+        try (Connection c = conexao(); PreparedStatement ps = c.prepareStatement(
+                "UPDATE fab_parametro SET valor = ? WHERE chave = ?")) {
+            ps.setDouble(1, valor);
+            ps.setString(2, chave);
+            ps.executeUpdate();
+        }
+    }
+
+    private static double parametro(Connection c, String chave) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("SELECT valor FROM fab_parametro WHERE chave = ?")) {
+            ps.setString(1, chave);
+            try (ResultSet rs = ps.executeQuery()) { return rs.next() ? rs.getDouble(1) : 0; }
+        }
+    }
+
+    // =====================================================================
+    // INSUMOS
+    // =====================================================================
+    public List<Insumo> insumos(String filtro, boolean soAtivos) throws SQLException {
+        List<Insumo> l = new ArrayList<>();
+        String f = filtro == null ? "" : filtro.trim();
+        try (Connection c = conexao(); PreparedStatement ps = c.prepareStatement("SELECT * FROM fab_insumo WHERE 1=1"
+                + (soAtivos ? " AND ativo = 1" : "") + (f.isEmpty() ? "" : " AND (descricao LIKE ? OR codigo LIKE ? OR categoria LIKE ?)")
+                + " ORDER BY categoria, descricao")) {
+            if (!f.isEmpty()) {
+                ps.setString(1, "%" + f + "%");
+                ps.setString(2, "%" + f + "%");
+                ps.setString(3, "%" + f + "%");
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) l.add(lerInsumo(rs));
+            }
+        }
+        return l;
+    }
+
+    private static Insumo lerInsumo(ResultSet rs) throws SQLException {
+        Insumo i = new Insumo();
+        i.id = rs.getInt("id");
+        i.codigo = nv(rs.getString("codigo"));
+        i.descricao = nv(rs.getString("descricao"));
+        i.categoria = nv(rs.getString("categoria"));
+        i.unidade = nv(rs.getString("unidade"));
+        i.custoUnitario = rs.getDouble("custo_unitario");
+        i.estoque = rs.getDouble("estoque");
+        i.estoqueMinimo = rs.getDouble("estoque_minimo");
+        i.fornecedor = nv(rs.getString("fornecedor"));
+        i.ativo = rs.getInt("ativo") == 1;
+        return i;
+    }
+
+    /** Inclui (id = 0) ou altera os dados cadastrais. O estoque só muda por movimento. */
+    public int salvarInsumo(Insumo i) throws SQLException {
+        if (i.descricao == null || i.descricao.trim().isEmpty()) throw new SQLException("Informe a descrição do insumo.");
+        try (Connection c = conexao()) {
+            if (i.id == 0) {
+                try (PreparedStatement ps = c.prepareStatement("INSERT INTO fab_insumo (codigo, descricao, categoria, unidade,"
+                        + " custo_unitario, estoque_minimo, fornecedor, ativo) VALUES (?,?,?,?,?,?,?,?)",
+                        Statement.RETURN_GENERATED_KEYS)) {
+                    preencherInsumo(ps, i);
+                    ps.executeUpdate();
+                    try (ResultSet rs = ps.getGeneratedKeys()) { rs.next(); i.id = rs.getInt(1); }
+                }
+            } else {
+                try (PreparedStatement ps = c.prepareStatement("UPDATE fab_insumo SET codigo=?, descricao=?, categoria=?,"
+                        + " unidade=?, custo_unitario=?, estoque_minimo=?, fornecedor=?, ativo=? WHERE id=?")) {
+                    preencherInsumo(ps, i);
+                    ps.setInt(9, i.id);
+                    ps.executeUpdate();
+                }
+            }
+        }
+        return i.id;
+    }
+
+    private static void preencherInsumo(PreparedStatement ps, Insumo i) throws SQLException {
+        ps.setString(1, i.codigo.trim());
+        ps.setString(2, i.descricao.trim().toUpperCase());
+        ps.setString(3, i.categoria);
+        ps.setString(4, i.unidade.trim().toUpperCase());
+        ps.setDouble(5, i.custoUnitario);
+        ps.setDouble(6, i.estoqueMinimo);
+        ps.setString(7, i.fornecedor.trim());
+        ps.setInt(8, i.ativo ? 1 : 0);
+    }
+
+    /**
+     * Movimento manual do estoque de insumo: ENTRADA (compra, atualiza o custo médio), AJUSTE (+/-)
+     * ou INVENTARIO (quantidade = contagem).
+     */
+    public double movimentarInsumo(int insumoId, String tipo, double quantidade, double custoUnitario,
+                                   String documento, String usuario, String obs) throws SQLException {
+        try (Connection c = conexao()) {
+            c.setAutoCommit(false);
+            try {
+                Insumo i = travarInsumo(c, insumoId);
+                double delta;
+                if ("INVENTARIO".equals(tipo)) delta = arred3(quantidade - i.estoque);
+                else if ("ENTRADA".equals(tipo)) {
+                    if (quantidade <= 0) throw new SQLException("Quantidade da entrada deve ser maior que zero.");
+                    delta = quantidade;
+                } else delta = quantidade;
+                double novo = arred3(i.estoque + delta);
+                double custo = i.custoUnitario;
+                if ("ENTRADA".equals(tipo) && custoUnitario > 0) {
+                    double base = Math.max(i.estoque, 0);
+                    custo = base + quantidade > 0
+                            ? (base * i.custoUnitario + quantidade * custoUnitario) / (base + quantidade) : custoUnitario;
+                }
+                try (PreparedStatement ps = c.prepareStatement(
+                        "UPDATE fab_insumo SET estoque = ?, custo_unitario = ? WHERE id = ?")) {
+                    ps.setDouble(1, novo);
+                    ps.setDouble(2, round(custo, 4));
+                    ps.setInt(3, insumoId);
+                    ps.executeUpdate();
+                }
+                movimentoInsumo(c, insumoId, tipo, delta, "ENTRADA".equals(tipo) ? custoUnitario : i.custoUnitario,
+                        i.estoque, novo, documento, null, usuario, obs);
+                c.commit();
+                return novo;
+            } catch (SQLException e) {
+                c.rollback();
+                throw e;
+            } finally {
+                c.setAutoCommit(true);
+            }
+        }
+    }
+
+    private static Insumo travarInsumo(Connection c, int id) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("SELECT * FROM fab_insumo WHERE id = ? FOR UPDATE")) {
+            ps.setInt(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) throw new SQLException("Insumo " + id + " não encontrado.");
+                return lerInsumo(rs);
+            }
+        }
+    }
+
+    private static void movimentoInsumo(Connection c, int insumoId, String tipo, double qtd, double custo,
+                                        double antes, double depois, String doc, Integer loteId, String usuario,
+                                        String obs) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("INSERT INTO fab_insumo_mov (insumo_id, tipo, quantidade,"
+                + " custo_unitario, saldo_anterior, saldo_posterior, documento, lote_id, usuario, obs)"
+                + " VALUES (?,?,?,?,?,?,?,?,?,?)")) {
+            ps.setInt(1, insumoId);
+            ps.setString(2, tipo);
+            ps.setDouble(3, qtd);
+            ps.setDouble(4, custo);
+            ps.setDouble(5, antes);
+            ps.setDouble(6, depois);
+            ps.setString(7, corta(doc, 80));
+            if (loteId == null) ps.setNull(8, java.sql.Types.INTEGER); else ps.setInt(8, loteId);
+            ps.setString(9, corta(usuario, 60));
+            ps.setString(10, corta(obs, 200));
+            ps.executeUpdate();
+        }
+    }
+
+    /** Movimentos de um insumo (ou de todos, se insumoId = 0), mais recentes primeiro. */
+    public List<Object[]> movimentosInsumo(int insumoId) throws SQLException {
+        List<Object[]> l = new ArrayList<>();
+        try (Connection c = conexao(); PreparedStatement ps = c.prepareStatement("SELECT m.data_hora, i.descricao,"
+                + " m.tipo, m.quantidade, m.custo_unitario, m.saldo_anterior, m.saldo_posterior, m.documento,"
+                + " m.usuario, m.obs FROM fab_insumo_mov m JOIN fab_insumo i ON i.id = m.insumo_id"
+                + (insumoId > 0 ? " WHERE m.insumo_id = ?" : "") + " ORDER BY m.id DESC LIMIT 500")) {
+            if (insumoId > 0) ps.setInt(1, insumoId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    l.add(new Object[]{rs.getTimestamp(1), rs.getString(2), rs.getString(3), rs.getDouble(4),
+                            rs.getDouble(5), rs.getDouble(6), rs.getDouble(7), nv(rs.getString(8)),
+                            nv(rs.getString(9)), nv(rs.getString(10))});
+                }
+            }
+        }
+        return l;
+    }
+
+    // =====================================================================
+    // PRODUTOS FABRICADOS + FÓRMULA
+    // =====================================================================
+    public List<Produto> produtos(boolean soAtivos) throws SQLException {
+        List<Produto> l = new ArrayList<>();
+        try (Connection c = conexao(); Statement st = c.createStatement();
+             ResultSet rs = st.executeQuery("SELECT f.*, p.descricao AS desc_venda FROM fab_produto f"
+                     + " LEFT JOIN produtos p ON p.controle = f.controle_produto"
+                     + (soAtivos ? " WHERE f.ativo = 1" : "") + " ORDER BY f.descricao")) {
+            while (rs.next()) l.add(lerProduto(rs));
+        }
+        return l;
+    }
+
+    public Produto produto(int id) throws SQLException {
+        try (Connection c = conexao()) { return produto(c, id); }
+    }
+
+    private static Produto produto(Connection c, int id) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("SELECT f.*, p.descricao AS desc_venda FROM fab_produto f"
+                + " LEFT JOIN produtos p ON p.controle = f.controle_produto WHERE f.id = ?")) {
+            ps.setInt(1, id);
+            try (ResultSet rs = ps.executeQuery()) { return rs.next() ? lerProduto(rs) : null; }
+        }
+    }
+
+    private static Produto lerProduto(ResultSet rs) throws SQLException {
+        Produto p = new Produto();
+        p.id = rs.getInt("id");
+        p.codigo = nv(rs.getString("codigo"));
+        p.descricao = nv(rs.getString("descricao"));
+        p.estilo = nv(rs.getString("estilo"));
+        p.volumeLote = rs.getDouble("volume_lote");
+        p.litrosPorUnidade = rs.getDouble("litros_por_unidade");
+        p.rendimentoPct = rs.getDouble("rendimento_pct");
+        p.horasHomemLote = rs.getDouble("horas_homem_lote");
+        p.kwhLote = rs.getDouble("kwh_lote");
+        p.diasFermentacao = rs.getInt("dias_fermentacao");
+        p.diasMaturacao = rs.getInt("dias_maturacao");
+        p.diasQuarentena = rs.getInt("dias_quarentena");
+        int cp = rs.getInt("controle_produto");
+        p.controleProduto = rs.wasNull() ? null : cp;
+        p.descricaoProdutoVenda = nv(rs.getString("desc_venda"));
+        p.obs = nv(rs.getString("obs"));
+        p.ativo = rs.getInt("ativo") == 1;
+        return p;
+    }
+
+    public int salvarProduto(Produto p) throws SQLException {
+        if (p.descricao == null || p.descricao.trim().isEmpty()) throw new SQLException("Informe a descrição do produto.");
+        if (p.volumeLote <= 0) throw new SQLException("O volume do lote deve ser maior que zero.");
+        if (p.litrosPorUnidade <= 0) throw new SQLException("Litros por unidade deve ser maior que zero.");
+        try (Connection c = conexao()) {
+            String campos = "codigo=?, descricao=?, estilo=?, volume_lote=?, litros_por_unidade=?, rendimento_pct=?,"
+                    + " horas_homem_lote=?, kwh_lote=?, dias_fermentacao=?, dias_maturacao=?, dias_quarentena=?,"
+                    + " controle_produto=?, obs=?, ativo=?";
+            String sql = p.id == 0 ? "INSERT INTO fab_produto SET " + campos : "UPDATE fab_produto SET " + campos + " WHERE id=?";
+            try (PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+                ps.setString(1, p.codigo.trim());
+                ps.setString(2, p.descricao.trim().toUpperCase());
+                ps.setString(3, p.estilo.trim());
+                ps.setDouble(4, p.volumeLote);
+                ps.setDouble(5, p.litrosPorUnidade);
+                ps.setDouble(6, p.rendimentoPct);
+                ps.setDouble(7, p.horasHomemLote);
+                ps.setDouble(8, p.kwhLote);
+                ps.setInt(9, p.diasFermentacao);
+                ps.setInt(10, p.diasMaturacao);
+                ps.setInt(11, p.diasQuarentena);
+                if (p.controleProduto == null) ps.setNull(12, java.sql.Types.INTEGER); else ps.setInt(12, p.controleProduto);
+                ps.setString(13, p.obs);
+                ps.setInt(14, p.ativo ? 1 : 0);
+                if (p.id != 0) ps.setInt(15, p.id);
+                ps.executeUpdate();
+                if (p.id == 0) try (ResultSet rs = ps.getGeneratedKeys()) { rs.next(); p.id = rs.getInt(1); }
+            }
+        }
+        return p.id;
+    }
+
+    public List<ItemFormula> formula(int produtoId) throws SQLException {
+        try (Connection c = conexao()) { return formula(c, produtoId); }
+    }
+
+    private static List<ItemFormula> formula(Connection c, int produtoId) throws SQLException {
+        List<ItemFormula> l = new ArrayList<>();
+        try (PreparedStatement ps = c.prepareStatement("SELECT f.id, f.insumo_id, f.quantidade, f.etapa, i.descricao,"
+                + " i.unidade, i.categoria, i.custo_unitario FROM fab_formula_item f JOIN fab_insumo i ON i.id = f.insumo_id"
+                + " WHERE f.produto_id = ? ORDER BY FIELD(f.etapa,'BRASSAGEM','FERVURA','FERMENTACAO','MATURACAO','ENVASE'),"
+                + " i.categoria, i.descricao")) {
+            ps.setInt(1, produtoId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    ItemFormula it = new ItemFormula();
+                    it.id = rs.getInt(1);
+                    it.insumoId = rs.getInt(2);
+                    it.quantidade = rs.getDouble(3);
+                    it.etapa = nv(rs.getString(4));
+                    it.insumo = nv(rs.getString(5));
+                    it.unidade = nv(rs.getString(6));
+                    it.categoria = nv(rs.getString(7));
+                    it.custoUnitario = rs.getDouble(8);
+                    l.add(it);
+                }
+            }
+        }
+        return l;
+    }
+
+    public void adicionarItemFormula(int produtoId, int insumoId, double quantidade, String etapa) throws SQLException {
+        if (quantidade <= 0) throw new SQLException("Quantidade deve ser maior que zero.");
+        try (Connection c = conexao()) { inserirItemFormula(c, produtoId, insumoId, quantidade, etapa); }
+    }
+
+    public void alterarItemFormula(int itemId, double quantidade, String etapa) throws SQLException {
+        if (quantidade <= 0) throw new SQLException("Quantidade deve ser maior que zero.");
+        try (Connection c = conexao(); PreparedStatement ps = c.prepareStatement(
+                "UPDATE fab_formula_item SET quantidade = ?, etapa = ? WHERE id = ?")) {
+            ps.setDouble(1, quantidade);
+            ps.setString(2, etapa);
+            ps.setInt(3, itemId);
+            ps.executeUpdate();
+        }
+    }
+
+    public void excluirItemFormula(int itemId) throws SQLException {
+        try (Connection c = conexao(); PreparedStatement ps = c.prepareStatement("DELETE FROM fab_formula_item WHERE id = ?")) {
+            ps.setInt(1, itemId);
+            ps.executeUpdate();
+        }
+    }
+
+    // =====================================================================
+    // FICHA DE CUSTO
+    // =====================================================================
+    /**
+     * Ficha de custo de um lote do produto com o volume informado (0 = volume padrão do produto).
+     * Insumos: quantidade da fórmula proporcional ao volume x custo médio atual.
+     * Mão de obra: horas homem do lote x valor da hora. Energia: kWh do lote x valor do kWh.
+     * Aluguel e despesas fixas: (valor mensal / produção mensal em litros) x litros produzidos.
+     */
+    public FichaCusto fichaCusto(int produtoId, double volume) throws SQLException {
+        try (Connection c = conexao()) {
+            Produto p = produto(c, produtoId);
+            if (p == null) throw new SQLException("Produto " + produtoId + " não encontrado.");
+            double vol = volume > 0 ? volume : p.volumeLote;
+            double fator = vol / p.volumeLote;
+            return montarFicha(c, p, vol, formulaEscalada(formula(c, produtoId), fator),
+                    p.horasHomemLote * fator, p.kwhLote * fator, vol * p.rendimentoPct / 100.0);
+        }
+    }
+
+    private static List<ItemFormula> formulaEscalada(List<ItemFormula> f, double fator) {
+        for (ItemFormula it : f) it.quantidade = round(it.quantidade * fator, 4);
+        return f;
+    }
+
+    private static FichaCusto montarFicha(Connection c, Produto p, double volume, List<ItemFormula> itens,
+                                          double horas, double kwh, double litros) throws SQLException {
+        FichaCusto f = new FichaCusto();
+        f.produto = p;
+        f.volumeLote = volume;
+        f.litrosProduzidos = arred3(litros);
+        f.unidades = p.litrosPorUnidade > 0 ? arred3(litros / p.litrosPorUnidade) : 0;
+
+        for (ItemFormula it : itens) {
+            LinhaCusto l = new LinhaCusto("INSUMOS", it.insumo + "  [" + it.etapa + "]", it.unidade,
+                    it.quantidade, it.custoUnitario);
+            f.linhas.add(l);
+            f.insumos += l.total;
+        }
+        double vh = parametro(c, P_HORA_HOMEM), vk = parametro(c, P_KWH);
+        double prodMensal = parametro(c, P_PRODUCAO_MENSAL);
+        double aluguelLitro = prodMensal > 0 ? parametro(c, P_ALUGUEL) / prodMensal : 0;
+        double fixosLitro = prodMensal > 0 ? parametro(c, P_FIXOS) / prodMensal : 0;
+
+        LinhaCusto mo = new LinhaCusto("MÃO DE OBRA", "Hora homem", "H", round(horas, 2), vh);
+        LinhaCusto en = new LinhaCusto("ENERGIA ELÉTRICA", "Consumo do lote", "KWH", round(kwh, 2), vk);
+        LinhaCusto al = new LinhaCusto("ALUGUEL", "Rateio por litro produzido", "L", f.litrosProduzidos, round(aluguelLitro, 4));
+        LinhaCusto fx = new LinhaCusto("DESPESAS FIXAS", "Água, gás, limpeza, contador (rateio por litro)", "L",
+                f.litrosProduzidos, round(fixosLitro, 4));
+        f.linhas.add(mo);
+        f.linhas.add(en);
+        f.linhas.add(al);
+        f.linhas.add(fx);
+        f.maoDeObra = mo.total;
+        f.energia = en.total;
+        f.aluguel = al.total;
+        f.fixos = fx.total;
+        f.insumos = arred2(f.insumos);
+        f.total = arred2(f.insumos + f.maoDeObra + f.energia + f.aluguel + f.fixos);
+        for (LinhaCusto l : f.linhas) l.pct = f.total > 0 ? round(l.total * 100.0 / f.total, 2) : 0;
+        f.custoLitro = f.litrosProduzidos > 0 ? round(f.total / f.litrosProduzidos, 4) : 0;
+        f.custoUnidade = f.unidades > 0 ? round(f.total / f.unidades, 4) : 0;
+        f.margemPct = parametro(c, P_MARGEM);
+        f.precoSugeridoLitro = arred2(f.custoLitro * (1 + f.margemPct / 100.0));
+        f.precoSugeridoUnidade = arred2(f.custoUnidade * (1 + f.margemPct / 100.0));
+        return f;
+    }
+
+    // =====================================================================
+    // LOTES
+    // =====================================================================
+    public List<Lote> lotes(String status) throws SQLException {
+        List<Lote> l = new ArrayList<>();
+        try (Connection c = conexao(); PreparedStatement ps = c.prepareStatement("SELECT l.*, f.descricao AS produto"
+                + " FROM fab_lote l JOIN fab_produto f ON f.id = l.produto_id"
+                + (status == null ? "" : " WHERE l.status = ?") + " ORDER BY l.id DESC LIMIT 500")) {
+            if (status != null) ps.setString(1, status);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) l.add(lerLote(rs));
+            }
+        }
+        return l;
+    }
+
+    public Lote lote(int id) throws SQLException {
+        try (Connection c = conexao()) { return lote(c, id, false); }
+    }
+
+    private static Lote lote(Connection c, int id, boolean travar) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("SELECT l.*, f.descricao AS produto FROM fab_lote l"
+                + " JOIN fab_produto f ON f.id = l.produto_id WHERE l.id = ?" + (travar ? " FOR UPDATE" : ""))) {
+            ps.setInt(1, id);
+            try (ResultSet rs = ps.executeQuery()) { return rs.next() ? lerLote(rs) : null; }
+        }
+    }
+
+    private static Lote lerLote(ResultSet rs) throws SQLException {
+        Lote l = new Lote();
+        l.id = rs.getInt("id");
+        l.numero = nv(rs.getString("numero"));
+        l.produtoId = rs.getInt("produto_id");
+        l.produto = nv(rs.getString("produto"));
+        l.status = nv(rs.getString("status"));
+        l.dataInicio = rs.getTimestamp("data_inicio");
+        l.dataQuarentena = rs.getTimestamp("data_quarentena");
+        l.liberacaoPrevista = rs.getDate("liberacao_prevista");
+        l.dataLiberacao = rs.getTimestamp("data_liberacao");
+        l.volumePrevisto = rs.getDouble("volume_previsto");
+        l.volumeReal = rs.getDouble("volume_real");
+        l.horasHomem = rs.getDouble("horas_homem");
+        l.kwh = rs.getDouble("kwh");
+        l.unidades = rs.getDouble("unidades");
+        l.custoInsumos = rs.getDouble("custo_insumos");
+        l.custoMaoObra = rs.getDouble("custo_mao_obra");
+        l.custoEnergia = rs.getDouble("custo_energia");
+        l.custoRateio = rs.getDouble("custo_rateio");
+        l.custoTotal = rs.getDouble("custo_total");
+        l.custoLitro = rs.getDouble("custo_litro");
+        l.usuario = nv(rs.getString("usuario"));
+        l.liberadoPor = nv(rs.getString("liberado_por"));
+        l.motivoReprovacao = nv(rs.getString("motivo_reprovacao"));
+        l.documentoEstoque = nv(rs.getString("documento_estoque"));
+        l.obs = nv(rs.getString("obs"));
+        return l;
+    }
+
+    /** Insumos consumidos pelo lote: {insumo, unidade, quantidade, custo unitário, total}. */
+    public List<Object[]> insumosDoLote(int loteId) throws SQLException {
+        List<Object[]> l = new ArrayList<>();
+        try (Connection c = conexao(); PreparedStatement ps = c.prepareStatement("SELECT i.descricao, i.unidade,"
+                + " li.quantidade, li.custo_unitario FROM fab_lote_insumo li JOIN fab_insumo i ON i.id = li.insumo_id"
+                + " WHERE li.lote_id = ? ORDER BY i.categoria, i.descricao")) {
+            ps.setInt(1, loteId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) l.add(new Object[]{rs.getString(1), rs.getString(2), rs.getDouble(3), rs.getDouble(4),
+                        arred2(rs.getDouble(3) * rs.getDouble(4))});
+            }
+        }
+        return l;
+    }
+
+    /**
+     * Abre o lote (status PRODUCAO) e dá baixa nos insumos da fórmula, proporcional ao volume.
+     * Se faltar insumo e permitirNegativo = false, recusa e diz o que falta.
+     */
+    public Lote criarLote(int produtoId, double volume, String usuario, String obs, boolean permitirNegativo)
+            throws SQLException {
+        if (volume <= 0) throw new SQLException("Volume do lote deve ser maior que zero.");
+        try (Connection c = conexao()) {
+            c.setAutoCommit(false);
+            try {
+                Produto p = produto(c, produtoId);
+                if (p == null) throw new SQLException("Produto não encontrado.");
+                List<ItemFormula> itens = formulaEscalada(formula(c, produtoId), volume / p.volumeLote);
+                if (itens.isEmpty()) throw new SQLException("O produto " + p.descricao + " não tem fórmula (insumos).");
+
+                StringBuilder falta = new StringBuilder();
+                Map<Integer, Insumo> travados = new LinkedHashMap<>();
+                for (ItemFormula it : itens) {
+                    Insumo i = travarInsumo(c, it.insumoId);
+                    travados.put(it.insumoId, i);
+                    if (i.estoque < it.quantidade) falta.append("\n - ").append(i.descricao).append(": precisa ")
+                            .append(fmt(it.quantidade)).append(" ").append(i.unidade).append(", tem ").append(fmt(i.estoque));
+                }
+                if (falta.length() > 0 && !permitirNegativo) throw new FaltaInsumoException(falta.toString());
+
+                String numero = proximoNumero(c);
+                int loteId;
+                try (PreparedStatement ps = c.prepareStatement("INSERT INTO fab_lote (numero, produto_id, status,"
+                        + " data_inicio, volume_previsto, usuario, obs) VALUES (?,?,?,?,?,?,?)", Statement.RETURN_GENERATED_KEYS)) {
+                    ps.setString(1, numero);
+                    ps.setInt(2, produtoId);
+                    ps.setString(3, PRODUCAO);
+                    ps.setTimestamp(4, new Timestamp(System.currentTimeMillis()));
+                    ps.setDouble(5, volume);
+                    ps.setString(6, corta(usuario, 60));
+                    ps.setString(7, corta(obs, 500));
+                    ps.executeUpdate();
+                    try (ResultSet rs = ps.getGeneratedKeys()) { rs.next(); loteId = rs.getInt(1); }
+                }
+                for (ItemFormula it : itens) {
+                    Insumo i = travados.get(it.insumoId);
+                    double novo = arred3(i.estoque - it.quantidade);
+                    try (PreparedStatement ps = c.prepareStatement("UPDATE fab_insumo SET estoque = ? WHERE id = ?")) {
+                        ps.setDouble(1, novo);
+                        ps.setInt(2, i.id);
+                        ps.executeUpdate();
+                    }
+                    movimentoInsumo(c, i.id, "CONSUMO_LOTE", -it.quantidade, i.custoUnitario, i.estoque, novo,
+                            "LOTE " + numero, loteId, usuario, it.etapa);
+                    i.estoque = novo;   // mesmo insumo em duas etapas
+                    try (PreparedStatement ps = c.prepareStatement("INSERT INTO fab_lote_insumo (lote_id, insumo_id,"
+                            + " quantidade, custo_unitario) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE"
+                            + " quantidade = quantidade + VALUES(quantidade)")) {
+                        ps.setInt(1, loteId);
+                        ps.setInt(2, i.id);
+                        ps.setDouble(3, it.quantidade);
+                        ps.setDouble(4, i.custoUnitario);
+                        ps.executeUpdate();
+                    }
+                }
+                c.commit();
+                return lote(c, loteId, false);
+            } catch (SQLException e) {
+                c.rollback();
+                throw e;
+            } finally {
+                c.setAutoCommit(true);
+            }
+        }
+    }
+
+    /** Erro de insumo insuficiente (a tela pergunta se quer produzir mesmo assim). */
+    public static class FaltaInsumoException extends SQLException {
+        public FaltaInsumoException(String lista) { super("Estoque de insumos insuficiente:" + lista); }
+    }
+
+    private static String proximoNumero(Connection c) throws SQLException {
+        String prefixo = "L" + new SimpleDateFormat("yyyy").format(new Date()) + "-";
+        int n = 0;
+        try (PreparedStatement ps = c.prepareStatement("SELECT numero FROM fab_lote WHERE numero LIKE ?"
+                + " ORDER BY id DESC LIMIT 1 FOR UPDATE")) {
+            ps.setString(1, prefixo + "%");
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    try { n = Integer.parseInt(rs.getString(1).substring(prefixo.length())); } catch (Exception ignore) { }
+                }
+            }
+        }
+        return prefixo + String.format("%04d", n + 1);
+    }
+
+    /**
+     * Fim da produção: informa o volume real envasado, as horas homem e o kWh gastos; calcula o custo real
+     * do lote e manda para a QUARENTENA (liberação prevista = hoje + dias de quarentena do produto).
+     */
+    public Lote enviarQuarentena(int loteId, double volumeReal, double horas, double kwh, String usuario)
+            throws SQLException {
+        if (volumeReal <= 0) throw new SQLException("Volume real deve ser maior que zero.");
+        try (Connection c = conexao()) {
+            c.setAutoCommit(false);
+            try {
+                Lote l = lote(c, loteId, true);
+                if (l == null) throw new SQLException("Lote não encontrado.");
+                if (!PRODUCAO.equals(l.status)) throw new SQLException("O lote " + l.numero + " não está em produção.");
+                Produto p = produto(c, l.produtoId);
+                List<ItemFormula> itens = new ArrayList<>();
+                try (PreparedStatement ps = c.prepareStatement("SELECT li.insumo_id, li.quantidade, li.custo_unitario,"
+                        + " i.descricao, i.unidade FROM fab_lote_insumo li JOIN fab_insumo i ON i.id = li.insumo_id"
+                        + " WHERE li.lote_id = ?")) {
+                    ps.setInt(1, loteId);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) {
+                            ItemFormula it = new ItemFormula();
+                            it.insumoId = rs.getInt(1);
+                            it.quantidade = rs.getDouble(2);
+                            it.custoUnitario = rs.getDouble(3);
+                            it.insumo = rs.getString(4);
+                            it.unidade = rs.getString(5);
+                            it.etapa = "LOTE";
+                            itens.add(it);
+                        }
+                    }
+                }
+                FichaCusto f = montarFicha(c, p, l.volumePrevisto, itens, horas, kwh, volumeReal);
+                Date previsto = new Date(System.currentTimeMillis() + p.diasQuarentena * 86400000L);
+                try (PreparedStatement ps = c.prepareStatement("UPDATE fab_lote SET status=?, volume_real=?, horas_homem=?,"
+                        + " kwh=?, unidades=?, data_quarentena=?, liberacao_prevista=?, custo_insumos=?, custo_mao_obra=?,"
+                        + " custo_energia=?, custo_rateio=?, custo_total=?, custo_litro=? WHERE id=?")) {
+                    ps.setString(1, QUARENTENA);
+                    ps.setDouble(2, volumeReal);
+                    ps.setDouble(3, horas);
+                    ps.setDouble(4, kwh);
+                    ps.setDouble(5, f.unidades);
+                    ps.setTimestamp(6, new Timestamp(System.currentTimeMillis()));
+                    ps.setDate(7, new java.sql.Date(previsto.getTime()));
+                    ps.setDouble(8, f.insumos);
+                    ps.setDouble(9, f.maoDeObra);
+                    ps.setDouble(10, f.energia);
+                    ps.setDouble(11, arred2(f.aluguel + f.fixos));
+                    ps.setDouble(12, f.total);
+                    ps.setDouble(13, f.custoLitro);
+                    ps.setInt(14, loteId);
+                    ps.executeUpdate();
+                }
+                c.commit();
+                return lote(c, loteId, false);
+            } catch (SQLException e) {
+                c.rollback();
+                throw e;
+            } finally {
+                c.setAutoCommit(true);
+            }
+        }
+    }
+
+    /**
+     * Libera o lote da quarentena. Se o produto fabricado está ligado a um produto de venda, as unidades
+     * entram no estoque dele (ficha Kardex ENTRADA_PRODUCAO), na mesma transação.
+     */
+    public Lote liberarLote(int loteId, String usuario, String autorizadoPor, String obs) throws Exception {
+        try (Connection c = conexao()) {
+            estoque.EstoqueMateriaisRepository.prepararEstrutura(c);   // DDL antes da transação
+            c.setAutoCommit(false);
+            try {
+                Lote l = lote(c, loteId, true);
+                if (l == null) throw new SQLException("Lote não encontrado.");
+                if (!QUARENTENA.equals(l.status)) throw new SQLException("O lote " + l.numero + " não está em quarentena.");
+                Produto p = produto(c, l.produtoId);
+                String doc = null;
+                if (p.controleProduto != null && l.unidades > 0) {
+                    doc = "LOTE " + l.numero;
+                    new estoque.EstoqueMateriaisRepository().entradaProducao(c, p.controleProduto, l.unidades,
+                            doc + " - " + fmt(l.volumeReal) + " L", usuario, autorizadoPor,
+                            "Lote da Manufatura liberado da quarentena (custo " + fmt(l.custoLitro) + " por litro)");
+                }
+                try (PreparedStatement ps = c.prepareStatement("UPDATE fab_lote SET status=?, data_liberacao=?,"
+                        + " liberado_por=?, documento_estoque=?, obs=CONCAT(COALESCE(obs,''), ?) WHERE id=?")) {
+                    ps.setString(1, LIBERADO);
+                    ps.setTimestamp(2, new Timestamp(System.currentTimeMillis()));
+                    ps.setString(3, corta(autorizadoPor, 60));
+                    ps.setString(4, doc);
+                    ps.setString(5, obs == null || obs.trim().isEmpty() ? "" : " | Liberação: " + obs.trim());
+                    ps.setInt(6, loteId);
+                    ps.executeUpdate();
+                }
+                c.commit();
+                return lote(c, loteId, false);
+            } catch (Exception e) {
+                c.rollback();
+                throw e;
+            } finally {
+                c.setAutoCommit(true);
+            }
+        }
+    }
+
+    /** Reprova o lote (em produção ou quarentena): nada entra no estoque; os insumos já consumidos viram perda. */
+    public void reprovarLote(int loteId, String motivo, String autorizadoPor) throws SQLException {
+        if (motivo == null || motivo.trim().isEmpty()) throw new SQLException("Informe o motivo da reprovação.");
+        try (Connection c = conexao(); PreparedStatement ps = c.prepareStatement("UPDATE fab_lote SET status=?,"
+                + " motivo_reprovacao=?, liberado_por=?, data_liberacao=? WHERE id=? AND status IN (?,?)")) {
+            ps.setString(1, REPROVADO);
+            ps.setString(2, corta(motivo.trim(), 300));
+            ps.setString(3, corta(autorizadoPor, 60));
+            ps.setTimestamp(4, new Timestamp(System.currentTimeMillis()));
+            ps.setInt(5, loteId);
+            ps.setString(6, PRODUCAO);
+            ps.setString(7, QUARENTENA);
+            if (ps.executeUpdate() == 0) throw new SQLException("O lote não está em produção nem em quarentena.");
+        }
+    }
+
+    /** Resumo para o painel: {em produção, em quarentena, liberados no mês, insumos abaixo do mínimo}. */
+    public int[] resumo() throws SQLException {
+        int[] r = new int[4];
+        try (Connection c = conexao(); Statement st = c.createStatement()) {
+            try (ResultSet rs = st.executeQuery("SELECT status, COUNT(*) FROM fab_lote WHERE status IN ('PRODUCAO','QUARENTENA')"
+                    + " GROUP BY status")) {
+                while (rs.next()) {
+                    if (PRODUCAO.equals(rs.getString(1))) r[0] = rs.getInt(2); else r[1] = rs.getInt(2);
+                }
+            }
+            try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM fab_lote WHERE status = 'LIBERADO'"
+                    + " AND data_liberacao >= DATE_FORMAT(CURDATE(), '%Y-%m-01')")) {
+                if (rs.next()) r[2] = rs.getInt(1);
+            }
+            try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM fab_insumo WHERE ativo = 1 AND estoque_minimo > 0"
+                    + " AND estoque < estoque_minimo")) {
+                if (rs.next()) r[3] = rs.getInt(1);
+            }
+        }
+        return r;
+    }
+
+    // =====================================================================
+    // AUXILIARES
+    // =====================================================================
+    static String nv(String s) { return s == null ? "" : s; }
+
+    static String corta(String s, int max) { return s == null ? null : (s.length() > max ? s.substring(0, max) : s); }
+
+    static double round(double v, int casas) {
+        return new java.math.BigDecimal(Double.toString(v)).setScale(casas, java.math.RoundingMode.HALF_UP).doubleValue();
+    }
+
+    static double arred2(double v) { return round(v, 2); }
+
+    static double arred3(double v) { return round(v, 3); }
+
+    public static String fmt(double v) {
+        java.text.DecimalFormat df = new java.text.DecimalFormat("#,##0.###",
+                java.text.DecimalFormatSymbols.getInstance(new java.util.Locale("pt", "BR")));
+        return df.format(v);
+    }
+}

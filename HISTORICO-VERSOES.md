@@ -9,6 +9,15 @@ A cada entrega: suba o número em `Versao.java` (e no `<version>` do `pom.xml`) 
 
 ---
 
+## 1.34.0 — 09/12/2026 (em teste, não publicada)
+
+- Novo módulo **Manufatura** (fábrica de cerveja), em tela inteira, só para administradores: menu **Manufatura (PP)** e cartão **MAN** no Início.
+  - **Insumos e estoque** próprios (malte, lúpulo, fermento, água, embalagens...): entrada com custo médio, ajuste, inventário e histórico.
+  - **Produtos e fórmulas**: composição por lote e por etapa, rendimento, hora homem, kWh, dias de fermentação, maturação e quarentena e o produto de venda que recebe o estoque.
+  - **Ficha de custo** (planilha detalhada, exporta para o Excel): insumos, mão de obra, energia elétrica, aluguel e despesas fixas rateados por litro, custo por litro e por unidade e preço sugerido.
+  - **Lotes de fabricação** (baixa dos insumos) → **Quarentena** (custo real) → **Liberar** (entra no estoque do produto de venda, ficha Kardex "Entrada de produção") ou **Reprovar**.
+  - Já vem com a fórmula básica CERVEJA PILSEN (lote de 500 L: malte, lúpulo, fermento e água) e os custos indiretos de exemplo.
+
 ## 1.33.0 — 09/12/2026
 
 - Inventário feito no Painel de Gestão (menu Inventário, só administrador) e aplicado pelo Agente de Integração: estoque = contagem, ficha Kardex INVENTÁRIO (autorizado por PAINEL: usuário), saldo de volta no Painel. Produto inexistente na loja ou controlado por unidade não é ajustado. Não aplica duas vezes; pendências terminam no ciclo seguinte. Requer Painel 1.16.0.

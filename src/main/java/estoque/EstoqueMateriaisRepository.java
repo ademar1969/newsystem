@@ -395,6 +395,38 @@ public class EstoqueMateriaisRepository {
         return new double[]{p.saldo, Kardex.arred(p.saldo + delta)};
     }
 
+    /**
+     * 1.34.0: entrada do produto acabado de um lote da Manufatura (liberado da quarentena), DENTRO da
+     * transacao de quem chama. Soma a quantidade em todas as colunas de estoque e grava a ficha Kardex
+     * ENTRADA_PRODUCAO. Recusa produto controlado por unidade (chopeira / equipamento).
+     *
+     * @return {saldo antes, saldo depois}
+     */
+    public double[] entradaProducao(Connection c, int controle, double quantidade, String documento, String usuario,
+                                    String autorizadoPor, String motivo) throws Exception {
+        if (quantidade <= 0) throw new Exception("Quantidade da produção deve ser maior que zero.");
+        Produto p = buscar(c, controle, true); // trava a linha do produto
+        if (p == null) throw new Exception("Produto " + controle + " não encontrado no cadastro.");
+        if (p.controlaUnidades) throw new Exception("O produto " + p.descricao
+                + " é controlado por unidade (equipamento) e não recebe entrada de produção.");
+        double delta = Kardex.arred(quantidade);
+        Set<String> cols = TabelasEstoque.colunasEstoque(c);
+        StringBuilder set = new StringBuilder();
+        for (String col : cols) {
+            if (set.length() > 0) set.append(", ");
+            set.append(col).append(" = COALESCE(").append(col).append(",0) + ?");
+        }
+        try (PreparedStatement ps = c.prepareStatement("UPDATE produtos SET " + set + " WHERE controle = ?")) {
+            int i = 1;
+            for (int k = 0; k < cols.size(); k++) ps.setDouble(i++, delta);
+            ps.setInt(i, controle);
+            ps.executeUpdate();
+        }
+        Kardex.registrarOuFalhar(c, controle, delta, Kardex.ENTRADA_PRODUCAO, Kardex.info()
+                .doc(documento).usuario(usuario).autorizado(autorizadoPor).motivo(motivo).origem("Manufatura"));
+        return new double[]{p.saldo, Kardex.arred(p.saldo + delta)};
+    }
+
     /** Quantidade com sinal: + entrada, - saida; inventario = contagem - saldo. */
     public static double calcularDelta(Operacao op, double valor, double saldo) {
         if (op == Operacao.INVENTARIO) return Kardex.arred(valor - saldo);

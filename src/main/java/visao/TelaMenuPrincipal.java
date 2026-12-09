@@ -562,6 +562,7 @@ public class TelaMenuPrincipal extends JFrame {
         menuBar.add(menuVendas);
         menuBar.add(menuCadastros);
         menuBar.add(menuEstoque);
+        menuBar.add(criarMenuManufatura());   // 1.34.0
         menuBar.add(menuEquipamentos);
         menuBar.add(menuFinanceiro);
         menuBar.add(menuRelatorios);
@@ -794,7 +795,9 @@ public class TelaMenuPrincipal extends JFrame {
                 new Cartao("CTL", "Controle de Equipamentos", "Chopeiras em comodato: enviar, devolver, agenda", "Ctrl+L", false, ROXO,
                         this::abrirProdutosControlados),
                 new Cartao("INT", "Integração Filiais", "Produtos, estoque e transferências", "Ctrl+I", false, ROXO,
-                        this::abrirIntegracaoFiliais)));
+                        this::abrirIntegracaoFiliais),
+                new Cartao("MAN", "Manufatura", "Fábrica: lotes, quarentena e ficha de custo", null, true, ROXO,
+                        this::acionarManufatura)));
 
 
         PainelRolavel fundo = new PainelRolavel();
@@ -1110,6 +1113,20 @@ public class TelaMenuPrincipal extends JFrame {
     /** ETQ - Impressao de Etiquetas: modulo independente (produtos, notas de entrada, texto livre, historico, impressora). */
     private void abrirEtiquetas() {
         abrirEmAba("ETQ - Etiquetas", () -> new etiqueta.ModuloEtiquetas(usuarioLogado()));
+    }
+
+    // 1.34.0: MANUFATURA (fabrica de cerveja) - modulo separado em tela inteira, so administradores
+    private JMenu criarMenuManufatura() {
+        JMenu m = menu("Manufatura (PP)", KeyEvent.VK_M);
+        m.add(item("MAN - Manufatura: insumos, fórmulas, lotes, quarentena e ficha de custo  [Admin]", null,
+                e -> acionarManufatura()));
+        return m;
+    }
+
+    /** Abre o modulo Manufatura (tela inteira). So administrador: logado como admin ou com a senha de um. */
+    private void acionarManufatura() {
+        executarComAutorizacaoAdmin("Manufatura (fábrica de cerveja)",
+                admin -> manufatura.ModuloManufatura.abrir(usuarioLogado(), admin));
     }
 
     /** EST - Estoque de Materiais: ficha Kardex (consulta livre); ajustes pedem administrador na hora de gravar. */
