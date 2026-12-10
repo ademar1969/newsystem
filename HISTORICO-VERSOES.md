@@ -9,7 +9,7 @@ A cada entrega: suba o número em `Versao.java` (e no `<version>` do `pom.xml`) 
 
 ---
 
-## 1.35.0 — 09/12/2026 (em teste, não publicada)
+## 1.35.0 — 10/12/2026
 
 - **Devolução de compra — pedido de devolução** (Faturamento > Outras opções > Devolução de compra):
   - **Chave de origem**: digite ou cole a chave (44 números) da NF-e de compra e a nota já abre com os itens. Se a nota ainda não estiver na Entrada de NF-e, o sistema avisa para dar entrada nela primeiro.
