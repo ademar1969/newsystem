@@ -141,12 +141,18 @@ public class EquipamentoRepository {
 
     // ------------------------------------------------------------------ consultas
 
-    /** Produtos marcados como equipamento controlado ou que já têm unidades cadastradas. */
+    /**
+     * Produtos marcados como equipamento controlado ou que já têm unidades cadastradas.
+     * Parte do controle (complemento / unidades) e não de 'produtos': se o produto foi excluído ou o cadastro
+     * foi reimportado com outros números, o equipamento continua aparecendo ("PRODUTO n (sem descrição...)"),
+     * como já acontece na tela de Controle de Equipamentos. Antes a lista ficava vazia sem aviso.
+     */
     public List<Produto> produtosControlados() throws SQLException {
-        String sql = "SELECT p.controle, p.descricao, p.codigo_produto FROM produtos p " +
-                "WHERE p.controle IN (SELECT controle FROM produto_complemento WHERE controla_unidades=1) " +
-                "   OR p.controle IN (SELECT controle FROM equipamento_unidade) " +
-                "ORDER BY p.descricao";
+        String sql = "SELECT u.controle, " + SQL_DESCRICAO + " AS descricao, " + SQL_CODIGO + " AS codigo_produto FROM ("
+                + " SELECT controle FROM produto_complemento WHERE controla_unidades=1"
+                + " UNION SELECT controle FROM equipamento_unidade WHERE status <> '" + DEVOLVIDO_FABRICA + "'"
+                + ") u LEFT JOIN produtos p ON p.controle = u.controle "
+                + "ORDER BY descricao";
         List<Produto> lista = new ArrayList<>();
         try (Connection c = conexao();
              PreparedStatement ps = c.prepareStatement(sql);

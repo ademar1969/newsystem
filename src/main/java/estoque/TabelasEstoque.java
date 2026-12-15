@@ -101,6 +101,13 @@ public final class TabelasEstoque {
             st.execute("CREATE TABLE IF NOT EXISTS cliente_geo (" +
                     " cliente_chave VARCHAR(120) NOT NULL PRIMARY KEY, endereco VARCHAR(300) NULL," +
                     " lat DOUBLE NULL, lon DOUBLE NULL, encontrado TINYINT(1) NOT NULL DEFAULT 0, data DATETIME NOT NULL)");
+            // 1.36.0: pedido de chopp à fábrica Kremer pela internet (nuvem); uuid = o mesmo código na nuvem e na fábrica
+            st.execute("CREATE TABLE IF NOT EXISTS kremer_pedido_nuvem (" +
+                    " uuid CHAR(36) NOT NULL PRIMARY KEY, data DATETIME NOT NULL, usuario VARCHAR(30) NULL," +
+                    " resumo VARCHAR(400) NULL, retirada VARCHAR(200) NULL, dados TEXT NOT NULL," +
+                    " enviado TINYINT(1) NOT NULL DEFAULT 0, situacao VARCHAR(30) NOT NULL DEFAULT 'NAO_ENVIADO'," +
+                    " numero_fabrica VARCHAR(20) NULL, detalhe VARCHAR(400) NULL, atualizado DATETIME NULL," +
+                    " KEY idx_kpn_data (data))");
         }
         corrigirColunasFaltantes(c);
         verificado = true;

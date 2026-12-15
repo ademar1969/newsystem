@@ -64,6 +64,7 @@ public class TelaPedidoFabrica extends JPanel {
         abas.setFont(abas.getFont().deriveFont(Font.BOLD, 13f));
         abas.addTab("1. Novo pedido (enviar vazios)", abaNovo());
         abas.addTab("2. Pedidos / receber cheios / devolução", abaPedidos());
+        abas.addTab("3. Chopp à Kremer (internet)", new TelaPedidoKremer(this.usuario));   // 1.36.0
         abas.addChangeListener(e -> { if (abas.getSelectedIndex() == 1) carregarPedidos(); });
         add(abas);
         carregarListas();
@@ -180,6 +181,9 @@ public class TelaPedidoFabrica extends JPanel {
             cbFabrica.setSelectedItem("");
             cbProduto.removeAllItems();
             for (Produto pr : equip.produtosControlados()) { cbProduto.addItem(pr); nomeProduto.put(pr.controle, pr.descricao); }
+            cbProduto.setToolTipText(cbProduto.getItemCount() == 0
+                    ? "Nenhum equipamento controlado. Marque o produto (barril) como \"controla unidades\" no Controle de Equipamentos."
+                    : null);
         } catch (Exception e) {
             erro("Erro ao carregar listas", e);
         }

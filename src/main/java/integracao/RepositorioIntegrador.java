@@ -53,7 +53,10 @@ public class RepositorioIntegrador {
     // =====================================================================
     public static synchronized SSLSocketFactory fabrica() throws Exception {   // 1.11.0: publico (ponte do celular)
         if (fabrica != null) return fabrica;
-        try (InputStream in = RepositorioIntegrador.class.getResourceAsStream("/integracao/nuvem.crt")) {
+        // 1.36.0: só para simulação nesta máquina (-Dintegracao.certificado.teste=arquivo.crt de um Painel de teste local)
+        String teste = System.getProperty("integracao.certificado.teste", "").trim();
+        try (InputStream in = teste.isEmpty() ? RepositorioIntegrador.class.getResourceAsStream("/integracao/nuvem.crt")
+                : new java.io.FileInputStream(teste)) {
             if (in == null) throw new Exception("Certificado da nuvem (integracao/nuvem.crt) nao encontrado no sistema.");
             Certificate cert = CertificateFactory.getInstance("X.509").generateCertificate(in);
             KeyStore ks = KeyStore.getInstance(KeyStore.getDefaultType());
@@ -137,6 +140,11 @@ public class RepositorioIntegrador {
     }
 
     private static Map<String, Object> obj(Object... kv) { return JsonInt.obj(kv); }
+
+    /** 1.36.0: pedido de chopp à fábrica Kremer pela nuvem (POST /api/kremer/{op}), com a chave desta loja. */
+    public Object kremer(String op, Map<String, Object> corpo) throws Exception {
+        return chamar("kremer/" + op, corpo);
+    }
 
     // =====================================================================
     // GERAL
