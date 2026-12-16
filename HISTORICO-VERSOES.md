@@ -9,6 +9,11 @@ A cada entrega: suba o número em `Versao.java` (e no `<version>` do `pom.xml`) 
 
 ---
 
+## 1.36.1 — 16/12/2026
+
+- **Correção: "Conexão segura com a SEFAZ recusada" ao buscar a nota pela chave** (e na manifestação do destinatário). Esses serviços ficam no **Ambiente Nacional** (www.nfe.fazenda.gov.br e www1.nfe.fazenda.gov.br), que usa certificados de outras Autoridades Certificadoras (Let's Encrypt e GlobalSign/SERPRO), diferentes dos da SEFAZ-SP. Agora esses certificados vêm dentro do programa: não é preciso instalar nada.
+- **Ferramentas SEFAZ > "Instalar certificados da SEFAZ"** passa a conferir também os servidores do Ambiente Nacional (se um dia trocarem de certificado, o botão resolve).
+
 ## 1.36.0 — 16/12/2026
 
 - **Converter em Orçamento** (tela de vendas, acima do "Finalizar Venda"): quando o cliente desiste da venda que está sendo digitada, os itens vão para um orçamento ABERTO (quantidade e preço da tela) e **voltam para o estoque** pelo mesmo caminho do F1 (ficha Kardex "Retorno PDV", documento "ORÇAMENTO Nº"). Pede confirmação e deixa a tela livre para outra venda.

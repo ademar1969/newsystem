@@ -13,7 +13,7 @@
 
     <groupId>com.exemplo</groupId>
     <artifactId>conexao-mysql</artifactId>
-    <version>1.36.0</version>
+    <version>1.36.1</version>
     <name>conexao-mysql</name>
     <description>Projeto NewSystem com Swing e Spring Boot</description>
 

@@ -34,7 +34,9 @@ import java.util.List;
  *
  *   1. cacerts padrao do Java;
  *   2. certificados que vao DENTRO do programa (src/main/resources/cadeia: AC Raiz v10 + AC SOLUTI SSL EV G4,
- *      a cadeia atual da SEFAZ-SP);
+ *      a cadeia atual da SEFAZ-SP; e, desde a 1.36.1, as cadeias do Ambiente Nacional, que NAO sao ICP-Brasil:
+ *      www.nfe.fazenda.gov.br (manifestacao) = YR2 / Root YR / ISRG Root X1 (Let's Encrypt) e
+ *      www1.nfe.fazenda.gov.br (busca pela chave, DistribuicaoDFe) = AC SERPRO AR46 OV TLS CA 2025 / GlobalSign Root R46);
  *   3. truststore_sefaz.jks (senha changeit) na pasta atual, em PASTA_NFCE ou em %USERPROFILE%\.newsystem;
  *   4. arquivos .cer/.crt/.pem/.p7b (ou o ACcompactado.zip do ITI) na pasta "cadeia":
  *      PASTA_NFCE\cadeia, %USERPROFILE%\.newsystem\cadeia ou cadeia na pasta atual.
@@ -45,7 +47,15 @@ import java.util.List;
  */
 public final class ConfiancaSefaz {
 
-    private static final String[] EMBUTIDOS = {"/cadeia/ICP-Brasil_Raiz_v10.crt", "/cadeia/AC_SOLUTI_SSL_EV_G4.crt"};
+    private static final String[] EMBUTIDOS = {"/cadeia/ICP-Brasil_Raiz_v10.crt", "/cadeia/AC_SOLUTI_SSL_EV_G4.crt",
+            // Ambiente Nacional (busca pela chave e manifestacao do destinatario)
+            "/cadeia/YR2.crt", "/cadeia/Root_YR.crt", "/cadeia/ISRG_Root_X1.crt",
+            "/cadeia/AC_SERPRO_AR46_OV_TLS_CA_2025.crt", "/cadeia/GlobalSign_Root_R46.crt"};
+
+    /** Servidores do Ambiente Nacional usados pela busca pela chave (DistribuicaoDFe) e pela manifestacao. */
+    public static final String[] URLS_AMBIENTE_NACIONAL = {
+            "https://www1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx",
+            "https://www.nfe.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx"};
 
     private ConfiancaSefaz() { }
 

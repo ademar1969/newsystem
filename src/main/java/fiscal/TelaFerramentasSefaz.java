@@ -226,14 +226,18 @@ public class TelaFerramentasSefaz extends JDialog {
             log("Certificado A1 não carregado (" + e.getMessage() + "); tentando sem ele.");
         }
         java.util.Map<String, servico.ConfiancaSefaz.Captura> porHost = new java.util.LinkedHashMap<>();
+        java.util.List<String> urls = new java.util.ArrayList<>();
         for (String modelo : new String[]{"65", "55"}) {
-            String url;
             try {
-                url = fiscal.sefaz.WebServicesSefaz.url(ConfigFiscal.UF, modelo, ConfigFiscal.AMBIENTE,
-                        fiscal.sefaz.WebServicesSefaz.Servico.STATUS_SERVICO);
+                urls.add(fiscal.sefaz.WebServicesSefaz.url(ConfigFiscal.UF, modelo, ConfigFiscal.AMBIENTE,
+                        fiscal.sefaz.WebServicesSefaz.Servico.STATUS_SERVICO));
             } catch (Exception e) {
-                continue;
+                // UF/modelo sem web service configurado
             }
+        }
+        // busca pela chave (DistribuicaoDFe) e manifestacao vao no Ambiente Nacional, que tem outra cadeia
+        urls.addAll(java.util.Arrays.asList(servico.ConfiancaSefaz.URLS_AMBIENTE_NACIONAL));
+        for (String url : urls) {
             String host = java.net.URI.create(url).getHost();
             if (porHost.containsKey(host)) continue;
             log("Conectando em " + host + "...");
