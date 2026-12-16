@@ -12,8 +12,8 @@ A cada entrega: suba o número em `Versao.java` (e no `<version>` do `pom.xml`) 
 ## 1.36.3 — 16/12/2026
 
 - **Correção: atualização que baixava mas continuava na versão anterior.** A troca do arquivo agora espera até **3 minutos** o sistema fechar (antes eram 60 segundos) e, se algo travar o fechamento, o sistema é encerrado à força para liberar o arquivo.
-- **Antes de baixar**, o sistema confere se tem permissão para gravar na pasta (sem permissão, avisa para rodar o Liberar-e-Atualizar-NewSystem.bat como administrador) e pede para fechar o NewSystem nos outros lugares do computador.
-- **Se a troca não der certo**, ao abrir o sistema aparece o **motivo** (arquivo em uso por outro NewSystem aberto, sem permissão na pasta, antivírus) e o botão **Tentar de novo**, que usa o arquivo já baixado. Tudo continua registrado no tualizacao.log.
+- **Antes de baixar**, o sistema confere se tem permissão para gravar na pasta (sem permissão, avisa para rodar o `Liberar-e-Atualizar-NewSystem.bat` como administrador) e pede para fechar o NewSystem nos outros lugares do computador.
+- **Se a troca não der certo**, ao abrir o sistema aparece o **motivo** (arquivo em uso por outro NewSystem aberto, sem permissão na pasta, antivírus) e o botão **Tentar de novo**, que usa o arquivo já baixado. Tudo continua registrado no `atualizacao.log`.
 ## 1.36.2 — 16/12/2026
 
 - **Crediário sem a tela vermelha**: ao escolher **F7 Crediário** na tela de recebimento (F12), a tela continua com as cores normais. A senha do operador logado continua sendo pedida.
