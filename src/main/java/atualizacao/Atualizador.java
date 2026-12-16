@@ -64,6 +64,7 @@ public final class Atualizador {
      * e, em segundo plano, procura versão nova no GitHub.
      */
     public static void aoEntrar(JFrame dono) {
+        if (avisarTrocaQueFalhou(dono)) return;   // escolheu tentar de novo: o sistema vai fechar
         mostrarNovidadesSeAtualizou(dono);
         Properties cfg = config();
         String repo = cfg.getProperty("repositorio", "").trim();
@@ -217,7 +218,86 @@ public final class Atualizador {
                     + "A atualização automática só funciona no sistema instalado.", "Atualização", JOptionPane.WARNING_MESSAGE);
             return;
         }
+        if (!Trocador.pastaGravavel(jar.getParentFile())) {
+            JOptionPane.showMessageDialog(dono, "<html>A atualização não pode ser instalada: <b>sem permissão para gravar na pasta</b><br>"
+                    + jar.getParentFile().getAbsolutePath() + "<br><br>"
+                    + "Peça para quem cuida do computador rodar o <b>Liberar-e-Atualizar-NewSystem.bat</b><br>"
+                    + "como administrador (botão direito &gt; Executar como administrador).<br>"
+                    + "Ele libera a pasta e já instala a versão nova.</html>", "Atualização", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        JOptionPane.showMessageDialog(dono, "<html>Antes de continuar, <b>feche o NewSystem nos outros lugares</b> deste computador<br>"
+                + "(outra janela do sistema ou outro usuário do Windows logado).<br>"
+                + "Com o sistema aberto em outro lugar, o Windows não deixa trocar o arquivo.</html>",
+                "Atualização", JOptionPane.INFORMATION_MESSAGE);
         baixarEAtualizar(dono, r, jar);
+    }
+
+    // =====================================================================
+    // TROCA QUE NÃO DEU CERTO NA ÚLTIMA VEZ
+    // =====================================================================
+    /**
+     * Se o Trocador não conseguiu trocar o jar, ele deixa "atualizacao.falhou" com o motivo.
+     * Mostra o motivo e oferece tentar de novo com o arquivo já baixado (NewSystemV1.jar.novo).
+     * @return true se o usuário escolheu tentar de novo (o sistema vai fechar)
+     */
+    private static boolean avisarTrocaQueFalhou(JFrame dono) {
+        File jar = jarEmUso();
+        if (jar == null) return false;
+        File pasta = jar.getParentFile();
+        File falhou = new File(pasta, Trocador.ARQ_FALHOU);
+        if (!falhou.isFile()) return false;
+        Properties p = new Properties();
+        try (Reader rd = new InputStreamReader(new FileInputStream(falhou), StandardCharsets.UTF_8)) {
+            p.load(rd);
+        } catch (IOException ignorado) { }
+        String versao = p.getProperty("versao", "").trim();
+        String motivo = p.getProperty("motivo", "").trim();
+        if (!versao.isEmpty() && !versaoMaior(versao, util.Versao.VERSAO)) {   // já está na versão (ex.: trocado à mão)
+            falhou.delete();
+            new File(pasta, NOME_JAR + ".novo").delete();
+            return false;
+        }
+        falhou.delete();
+        File novo = new File(pasta, NOME_JAR + ".novo");
+        boolean temNovo = novo.isFile();
+        if (temNovo) {
+            try { conferirJar(novo, versao); } catch (IOException e) { temNovo = false; novo.delete(); }
+        }
+        String txt = "<html><b style='font-size:12px'>A atualização" + (versao.isEmpty() ? "" : " para a versão " + versao)
+                + " NÃO foi instalada.</b><br>O sistema continua na versão " + util.Versao.VERSAO + ".<br><br>"
+                + "<b>Motivo:</b> " + esc(motivo) + "<br><br>"
+                + (temNovo ? "O arquivo novo já está baixado. Feche o NewSystem nos outros lugares deste computador<br>"
+                + "e clique em <b>Tentar de novo</b>.</html>"
+                : "Feche o NewSystem nos outros lugares e use Ajuda &gt; Procurar atualização.</html>");
+        if (!temNovo) {
+            JOptionPane.showMessageDialog(dono, txt, "Atualização não instalada", JOptionPane.WARNING_MESSAGE);
+            return false;
+        }
+        Object[] op = {"Tentar de novo", "Depois"};
+        int esc = JOptionPane.showOptionDialog(dono, txt, "Atualização não instalada", JOptionPane.DEFAULT_OPTION,
+                JOptionPane.WARNING_MESSAGE, null, op, op[0]);
+        if (esc != 0) return false;
+        try {
+            iniciarTroca(jar, novo, versao);
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(dono, "Não foi possível instalar a atualização:\n" + e.getMessage(),
+                    "Atualização", JOptionPane.ERROR_MESSAGE);
+            return false;
+        }
+        sair();
+        return true;
+    }
+
+    /** Fecha o sistema para o Trocador poder mexer no jar; se algo travar o fechamento, força em 10 s. */
+    private static void sair() {
+        Thread forcar = new Thread(() -> {
+            try { Thread.sleep(10_000); } catch (InterruptedException ignorado) { }
+            Runtime.getRuntime().halt(0);
+        }, "forca-saida-atualizacao");
+        forcar.setDaemon(true);
+        forcar.start();
+        System.exit(0);
     }
 
     private static void baixarEAtualizar(JFrame dono, Release r, File jar) {
@@ -297,7 +377,7 @@ public final class Atualizador {
                 lbl.setText("Instalando a versão " + r.versao + " e reiniciando...");
                 guardarNotas(jar.getParentFile(), r);
                 try {
-                    iniciarTroca(jar, novo);
+                    iniciarTroca(jar, novo, r.versao);
                 } catch (Exception e) {
                     d.dispose();
                     JOptionPane.showMessageDialog(dono, "Não foi possível instalar a atualização:\n" + e.getMessage(),
@@ -305,7 +385,7 @@ public final class Atualizador {
                     return;
                 }
                 // deixa a barra rolando um instante e fecha: o script troca o jar e abre o sistema de novo
-                Timer t = new Timer(1500, ev -> System.exit(0));
+                Timer t = new Timer(1500, ev -> sair());
                 t.setRepeats(false);
                 t.start();
             }
@@ -330,7 +410,7 @@ public final class Atualizador {
      * copia a classe Trocador para a pasta "atualizador" do sistema e a roda num Java separado.
      * Ela espera este programa fechar, guarda o jar atual como .bak, troca pelo novo e abre o sistema de novo.
      */
-    private static void iniciarTroca(File jar, File novo) throws IOException {
+    private static void iniciarTroca(File jar, File novo, String versao) throws IOException {
         File pasta = jar.getParentFile();
         File bak = new File(pasta, NOME_JAR + ".bak");
         File log = new File(pasta, "atualizacao.log");
@@ -342,7 +422,8 @@ public final class Atualizador {
         }
         String javaw = new File(new File(System.getProperty("java.home"), "bin"), "javaw.exe").getAbsolutePath();
         new ProcessBuilder(javaw, "-cp", dirClasse.getParentFile().getAbsolutePath(), "atualizacao.Trocador",
-                jar.getAbsolutePath(), novo.getAbsolutePath(), bak.getAbsolutePath(), javaw, log.getAbsolutePath())
+                jar.getAbsolutePath(), novo.getAbsolutePath(), bak.getAbsolutePath(), javaw, log.getAbsolutePath(),
+                versao == null ? "" : versao)
                 .directory(pasta).start();
     }
 
