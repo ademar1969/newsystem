@@ -9,6 +9,10 @@ A cada entrega: suba o número em `Versao.java` (e no `<version>` do `pom.xml`) 
 
 ---
 
+## 1.36.2 — 16/12/2026
+
+- **Crediário sem a tela vermelha**: ao escolher **F7 Crediário** na tela de recebimento (F12), a tela continua com as cores normais. A senha do operador logado continua sendo pedida.
+
 ## 1.36.1 — 16/12/2026
 
 - **Correção: "Conexão segura com a SEFAZ recusada" ao buscar a nota pela chave** (e na manifestação do destinatário). Esses serviços ficam no **Ambiente Nacional** (www.nfe.fazenda.gov.br e www1.nfe.fazenda.gov.br), que usa certificados de outras Autoridades Certificadoras (Let's Encrypt e GlobalSign/SERPRO), diferentes dos da SEFAZ-SP. Agora esses certificados vêm dentro do programa: não é preciso instalar nada.

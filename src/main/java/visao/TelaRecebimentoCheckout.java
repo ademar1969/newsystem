@@ -700,7 +700,8 @@ public class TelaRecebimentoCheckout extends JDialog {
         for (int i = 0; i < btnPagamento.length; i++) {
             if (btnPagamento[i] != null) btnPagamento[i].setBackground(i == idx ? COR_SELECIONADO : COR_BOTAO);
         }
-        aplicarCorCrediario(idx == 2);   // 1.36.0
+        // 1.36.2: a tela vermelha no crediário foi retirada a pedido do usuário (cores normais); a senha do operador continua
+        aplicarCorCrediario(false);
         blocoDocumento.setVisible(true);
         blocoDocumento.revalidate();
         blocoDocumento.repaint();
