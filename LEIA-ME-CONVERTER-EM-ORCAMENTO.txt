@@ -1,0 +1,44 @@
+NEWSYSTEM 1.36.0 - CONVERTER EM ORCAMENTO, SENHA NO CREDIARIO E BUSCA DE PEDIDO
+==============================================================================
+
+1) CONVERTER EM ORCAMENTO (tela de vendas)
+-------------------------------------------
+Para que serve: o operador lancou os itens e o cliente desistiu da compra.
+
+Como usar:
+  - Clique em "Converter em Orcamento" (botao marrom, acima do "Finalizar Venda").
+  - Confira o cliente, a quantidade de itens e o total e confirme.
+
+O que acontece:
+  - Os itens vao para um orcamento ABERTO, com a quantidade e o preco que estavam na tela.
+  - Tudo volta para o estoque, pelo mesmo caminho do F1 (Nova Venda). A ficha Kardex mostra
+    "Retorno PDV" com o documento "ORCAMENTO <numero>".
+  - A tela fica livre para outra venda e aparece o numero do orcamento.
+  - Se a venda tinha vindo de um orcamento, o MESMO orcamento volta a ficar ABERTO (nao cria outro),
+    com as alteracoes feitas no caixa. Numa conversao parcial, o orcamento de origem tambem reabre.
+  - Tudo e feito de uma vez: se der erro, nada e alterado.
+
+Para retomar a venda: modulo de Orcamentos > abrir o orcamento > converter em venda.
+
+Vale so para a venda que esta sendo digitada. Venda ja finalizada nao muda por aqui:
+use o cancelamento de vendas.
+
+Itens sem valor (brinde, bonificado, troca, consignado) entram no orcamento com o preco
+da tela (zero), sem a marcacao do tipo.
+
+2) CREDIARIO COM SENHA DO OPERADOR (tela de recebimento, F12)
+-------------------------------------------------------------
+  - Ao clicar em "F7 Crediario" (ou teclar F7), o sistema pede a senha do OPERADOR LOGADO.
+    So vale a senha dele: a de outro usuario ou de administrador nao e aceita.
+  - Senha errada ou Cancelar: a forma de pagamento nao muda e nada vai para o crediario.
+  - A senha e pedida uma vez por venda.
+  - Com o crediario escolhido, a tela fica VERMELHA (aviso de venda a prazo). Escolhendo outra
+    forma de pagamento, as cores voltam ao normal.
+
+3) BUSCA DE PEDIDO PELO NUMERO (Pedidos Finalizados, lateral direita)
+---------------------------------------------------------------------
+  - Digite o numero em "Pedido No" e tecle Enter (ou clique em Buscar).
+  - O pedido aparece sozinho na lista, de qualquer data, ja selecionado: duplo clique ou Enter
+    para emitir ou imprimir o documento, e "Faturar Bonif." como antes.
+  - Se o numero nao existir, o sistema avisa.
+  - "Atualizar" ou a troca do periodo voltam para a lista normal.

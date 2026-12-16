@@ -1098,6 +1098,222 @@ public class OrcamentoRepository {
     }
 
     // =========================================================================
+    // 1.36.0: CONVERTER A VENDA EM DIGITAÇÃO (PDV) EM ORÇAMENTO
+    // =========================================================================
+    /** Resultado de converterPreVendaEmOrcamento(). */
+    public static class PreVendaConvertida {
+        public long orcamentoId;
+        public boolean reaberto;        // a venda tinha vindo deste orçamento: ele voltou a ABERTO
+        public int itens;               // linhas da venda que foram para o orçamento
+        public double totalDevolvido;   // soma das quantidades devolvidas ao estoque
+        public long origemId;           // conversão parcial: orçamento de origem (0 = normal)
+        public boolean origemReaberta;
+    }
+
+    /**
+     * Cliente desistiu da venda que está sendo digitada no PDV: a venda vira orçamento.
+     * Tudo numa transação só:
+     *  - os itens EM_DIGITACAO do terminal (pre_vendas, sincronizada com a tela) vão para o orçamento,
+     *    com a quantidade e o preço da tela;
+     *  - se a venda veio de um orçamento (orcamento_item.id_pre_venda), esse mesmo orçamento volta a
+     *    ABERTO com os itens atualizados (itens incluídos no caixa entram nele); senão, cria um orçamento novo;
+     *  - o estoque de cada linha volta pelo mesmo UPDATE e Kardex (RETORNO_PDV) do F1 / Delete do PDV;
+     *  - a pré-venda do terminal é apagada.
+     * Venda já finalizada não passa por aqui (não há pedido nem nota).
+     */
+    public PreVendaConvertida converterPreVendaEmOrcamento(String ip, String clienteId, String clienteNome,
+                                                           String usuario) throws SQLException {
+        try (Connection c = conexao()) {
+            fiscal.ItemEspecial.garantirColunas(c);
+            c.setAutoCommit(false);
+            try {
+                // 1. linhas da venda em digitação deste terminal (trava)
+                List<Object[]> linhas = new ArrayList<>(); // {idPreVenda, codProduto, qtd, unidade, preco, descricao}
+                try (PreparedStatement ps = c.prepareStatement(
+                        "SELECT ID_PRE_VENDA, COD_PRODUTO, QUANTIDADE, UNIDADE, PRECO_UNITARIO, DESCRICAO FROM pre_vendas "
+                                + "WHERE IP_TERMINAL = ? AND STATUS = 'EM_DIGITACAO' ORDER BY ID_PRE_VENDA FOR UPDATE")) {
+                    ps.setString(1, ip);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) {
+                            linhas.add(new Object[]{rs.getInt(1), rs.getLong(2), rs.getDouble(3),
+                                    nvl(rs.getString(4)).trim(), rs.getDouble(5), nvl(rs.getString(6)).trim()});
+                        }
+                    }
+                }
+                if (linhas.isEmpty()) throw new SQLException("Não há itens na venda deste terminal.");
+
+                // 2. a venda veio de um orçamento convertido?
+                StringBuilder in = new StringBuilder();
+                for (Object[] l : linhas) in.append(in.length() == 0 ? "" : ",").append((Integer) l[0]);
+                List<Long> ligados = new ArrayList<>();
+                try (Statement st = c.createStatement();
+                     ResultSet rs = st.executeQuery("SELECT DISTINCT oi.orcamento_id FROM orcamento_item oi "
+                             + "JOIN orcamento o ON o.id = oi.orcamento_id "
+                             + "WHERE o.status = 'CONVERTIDO' AND oi.id_pre_venda IN (" + in + ")")) {
+                    while (rs.next()) ligados.add(rs.getLong(1));
+                }
+                if (ligados.size() > 1) {
+                    throw new SQLException("Esta venda está ligada a mais de um orçamento (" + ligados + ").\n"
+                            + "Use \"Voltar para o orçamento\" no módulo de Orçamentos.");
+                }
+
+                PreVendaConvertida r = new PreVendaConvertida();
+                r.itens = linhas.size();
+                Timestamp agora = new Timestamp((System.currentTimeMillis() / 1000) * 1000);
+
+                if (ligados.size() == 1) {
+                    // 3a. reabre o orçamento de onde a venda veio, com o que estava na tela
+                    long id = ligados.get(0);
+                    try (PreparedStatement ps = c.prepareStatement(
+                            "SELECT status, origem_id FROM orcamento WHERE id=? FOR UPDATE")) {
+                        ps.setLong(1, id);
+                        try (ResultSet rs = ps.executeQuery()) {
+                            rs.next();
+                            r.origemId = rs.getLong(2);
+                        }
+                    }
+                    int seq;
+                    try (PreparedStatement ps = c.prepareStatement(
+                            "SELECT COALESCE(MAX(seq),0) FROM orcamento_item WHERE orcamento_id=?")) {
+                        ps.setLong(1, id);
+                        try (ResultSet rs = ps.executeQuery()) { rs.next(); seq = rs.getInt(1); }
+                    }
+                    try (PreparedStatement upd = c.prepareStatement(
+                            "UPDATE orcamento_item SET quantidade=?, preco_unitario=?, total=? "
+                                    + "WHERE orcamento_id=? AND id_pre_venda=?")) {
+                        for (Object[] l : linhas) {
+                            Orcamento.Item it = itemDaLinha(c, l);
+                            upd.setDouble(1, it.quantidade);
+                            upd.setDouble(2, it.precoUnitario);
+                            upd.setDouble(3, it.total());
+                            upd.setLong(4, id);
+                            upd.setInt(5, (Integer) l[0]);
+                            if (upd.executeUpdate() == 0) inserirItem(c, id, ++seq, it);   // incluído no caixa
+                        }
+                    }
+                    try (PreparedStatement ps = c.prepareStatement(
+                            "UPDATE orcamento_item SET id_pre_venda = NULL WHERE orcamento_id = ?")) {
+                        ps.setLong(1, id);
+                        ps.executeUpdate();
+                    }
+                    try (PreparedStatement ps = c.prepareStatement(
+                            "UPDATE orcamento SET status='ABERTO', data_conversao=NULL, ip_conversao=NULL, "
+                                    + "total=(SELECT COALESCE(SUM(total),0) FROM orcamento_item WHERE orcamento_id=?) WHERE id=?")) {
+                        ps.setLong(1, id);
+                        ps.setLong(2, id);
+                        ps.executeUpdate();
+                    }
+                    if (r.origemId != 0) {
+                        try (PreparedStatement ps = c.prepareStatement(
+                                "UPDATE orcamento SET status='ABERTO', data_conversao=NULL WHERE id=? AND status='CONVERTIDO'")) {
+                            ps.setLong(1, r.origemId);
+                            r.origemReaberta = ps.executeUpdate() > 0;
+                        }
+                    }
+                    r.orcamentoId = id;
+                    r.reaberto = true;
+                } else {
+                    // 3b. orçamento novo com os itens da venda
+                    Orcamento o = new Orcamento();
+                    o.data = agora;
+                    java.util.Calendar cal = java.util.Calendar.getInstance();
+                    cal.add(java.util.Calendar.DAY_OF_MONTH, ModuloOrcamento.DIAS_VALIDADE);
+                    o.validade = cal.getTime();
+                    String cid = nvl(clienteId).trim();
+                    o.clienteId = cid.equals("1") ? "" : cid;   // 1 = consumidor padrão
+                    o.clienteNome = nvl(clienteNome).trim();
+                    o.usuario = nvl(usuario);
+                    o.observacoes = "Convertido da venda do PDV (terminal " + ip + ") em "
+                            + new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm").format(agora) + ": o cliente desistiu da compra.";
+                    for (Object[] l : linhas) o.itens.add(itemDaLinha(c, l));
+                    gravar(c, o);
+                    r.orcamentoId = o.id;
+                }
+
+                // 4. devolve o estoque (mesmo UPDATE e Kardex do PDV) e apaga a pré-venda
+                try (PreparedStatement est = c.prepareStatement(
+                        "UPDATE produtos SET estoque = COALESCE(estoque,0) + ?, saldo_estoque = COALESCE(saldo_estoque,0) + ? "
+                                + "WHERE codigo_produto = ? OR controle = ?")) {
+                    for (Object[] l : linhas) {
+                        long cod = (Long) l[1];
+                        double qtd = (Double) l[2];
+                        if (qtd <= 0) continue;
+                        est.setDouble(1, qtd);
+                        est.setDouble(2, qtd);
+                        est.setLong(3, cod);
+                        est.setLong(4, cod);
+                        if (est.executeUpdate() > 0) {
+                            estoque.Kardex.registrarPorCodigo(c, cod, qtd, estoque.Kardex.RETORNO_PDV, estoque.Kardex.info()
+                                    .doc("ORÇAMENTO " + r.orcamentoId).pessoa(clienteNome).usuario(usuario).origem("PDV"));
+                            r.totalDevolvido += qtd;
+                        }
+                    }
+                }
+                try (PreparedStatement ps = c.prepareStatement(
+                        "DELETE FROM pre_vendas WHERE IP_TERMINAL = ? AND STATUS = 'EM_DIGITACAO'")) {
+                    ps.setString(1, ip);
+                    ps.executeUpdate();
+                }
+                c.commit();
+                return r;
+            } catch (SQLException | RuntimeException e) {
+                c.rollback();
+                throw e;
+            } finally {
+                c.setAutoCommit(true);
+            }
+        }
+    }
+
+    /** Item do orçamento a partir de uma linha da pre_vendas (dados do cadastro do produto). */
+    private Orcamento.Item itemDaLinha(Connection c, Object[] l) throws SQLException {
+        long cod = (Long) l[1];
+        Orcamento.Item it = new Orcamento.Item();
+        it.controle = (int) cod;
+        it.quantidade = (Double) l[2];
+        it.unidade = ((String) l[3]).isEmpty() ? "UN" : ((String) l[3]).toUpperCase();
+        it.precoUnitario = Math.round((Double) l[4] * 100.0) / 100.0;
+        it.descricao = (String) l[5];
+        try (PreparedStatement ps = c.prepareStatement(
+                "SELECT * FROM produtos WHERE controle = ? OR codigo_produto = ? ORDER BY (controle = ?) DESC LIMIT 1")) {
+            ps.setLong(1, cod);
+            ps.setString(2, String.valueOf(cod));
+            ps.setLong(3, cod);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    Set<String> cols = colunas(rs);
+                    try { it.controle = Integer.parseInt(texto(rs, cols, "controle", "id").trim()); } catch (Exception ignored) { }
+                    it.codigoProduto = texto(rs, cols, "codigo_produto");
+                    if (it.descricao.isEmpty()) it.descricao = texto(rs, cols, "descricao", "nome", "produto").toUpperCase();
+                    it.precoTabela = numero(rs, cols, "preco_venda", "preco", "valor");
+                    it.custo = numero(rs, cols, "custo", "preco_custo");
+                }
+            }
+        }
+        return it;
+    }
+
+    private void inserirItem(Connection c, long orcamentoId, int seq, Orcamento.Item it) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "INSERT INTO orcamento_item (orcamento_id, seq, controle, codigo_produto, descricao, unidade, "
+                        + "quantidade, preco_tabela, preco_unitario, custo, total, uid) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")) {
+            ps.setLong(1, orcamentoId);
+            ps.setInt(2, seq);
+            ps.setInt(3, it.controle);
+            ps.setString(4, it.codigoProduto);
+            ps.setString(5, it.descricao);
+            ps.setString(6, it.unidade);
+            ps.setDouble(7, it.quantidade);
+            ps.setDouble(8, it.precoTabela);
+            ps.setDouble(9, it.precoUnitario);
+            ps.setDouble(10, it.custo);
+            ps.setDouble(11, it.total());
+            ps.setString(12, it.uid);
+            ps.executeUpdate();
+        }
+    }
+
+    // =========================================================================
     // AUTORIZAÇÃO (administradores)
     // =========================================================================
     public List<String> administradores() {

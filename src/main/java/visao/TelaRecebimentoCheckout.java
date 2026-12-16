@@ -550,10 +550,102 @@ public class TelaRecebimentoCheckout extends JDialog {
                     + "A forma de pagamento não pode ser trocada.", "PIX", JOptionPane.WARNING_MESSAGE);
             return;
         }
+        // 1.36.0: crediário só com a senha do operador logado (uma vez por venda)
+        if (indice == 2 && !crediarioAutorizado) {
+            if (!pedirSenhaOperadorCrediario()) return;   // cancelou / errou: a forma de pagamento não muda
+            crediarioAutorizado = true;
+        }
         pagamentoEscolhido = true;
         if (cbTipoPagamento.getSelectedIndex() == indice) atualizarCamposPorFormaPagamento();
         else cbTipoPagamento.setSelectedIndex(indice);   // dispara atualizarCamposPorFormaPagamento()
     }
+
+    // ===== 1.36.0: senha do operador no crediário e tela vermelha =====
+    private boolean crediarioAutorizado = false;
+    private static final Color COR_CREDIARIO = new Color(225, 60, 60);
+    private final Map<JComponent, Color> coresOriginais = new java.util.IdentityHashMap<>();
+    private boolean telaVermelha = false;
+
+    /**
+     * Pede a senha do OPERADOR LOGADO (só ele: não aceita a de outro usuário nem a de administrador).
+     * @return true se a senha conferiu
+     */
+    private boolean pedirSenhaOperadorCrediario() {
+        String operador = AutorizacaoAdmin.usuarioLogado();
+        if (operador == null) {
+            JOptionPane.showMessageDialog(this, "Não há operador logado no sistema.\nEntre de novo no sistema para vender no crediário.",
+                    "Crediário", JOptionPane.WARNING_MESSAGE);
+            return false;
+        }
+        JPasswordField pf = new JPasswordField(14);
+        JPanel p = new JPanel(new BorderLayout(6, 6));
+        p.add(new JLabel("<html>Venda no <b>CREDIÁRIO</b> de " + new DecimalFormat("R$ #,##0.00").format(valorTotalVenda)
+                + "<br>Operador: <b>" + operador + "</b><br><br>Digite a SUA senha para confirmar:</html>"), BorderLayout.NORTH);
+        p.add(pf, BorderLayout.CENTER);
+        JOptionPane op = new JOptionPane(p, JOptionPane.WARNING_MESSAGE, JOptionPane.OK_CANCEL_OPTION);
+        JDialog d = op.createDialog(this, "Crediário - senha do operador");
+        d.addWindowFocusListener(new java.awt.event.WindowAdapter() {
+            @Override public void windowGainedFocus(java.awt.event.WindowEvent e) { pf.requestFocusInWindow(); }
+        });
+        pf.addActionListener(e -> { op.setValue(JOptionPane.OK_OPTION); d.dispose(); });
+        d.setVisible(true);
+        Object v = op.getValue();
+        char[] senha = pf.getPassword();
+        try {
+            if (!(v instanceof Integer) || (Integer) v != JOptionPane.OK_OPTION) return false;
+            if (senha.length == 0 || ManutencaoUsuario.autenticar(operador, senha) == null) {
+                Toolkit.getDefaultToolkit().beep();
+                JOptionPane.showMessageDialog(this, "Senha incorreta. A venda não foi para o crediário.",
+                        "Crediário", JOptionPane.ERROR_MESSAGE);
+                return false;
+            }
+            System.out.println("[Checkout] Crediário confirmado pelo operador " + operador);
+            return true;
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, "Não foi possível conferir a senha: " + e.getMessage(),
+                    "Crediário", JOptionPane.ERROR_MESSAGE);
+            return false;
+        } finally {
+            java.util.Arrays.fill(senha, '\0');
+        }
+    }
+
+    /** Crediário escolhido: fundo da tela em vermelho; outra forma de pagamento: volta às cores normais. */
+    private void aplicarCorCrediario(boolean vermelho) {
+        if (vermelho == telaVermelha) return;
+        telaVermelha = vermelho;
+        if (vermelho) {
+            pintarPaineis((JComponent) getContentPane());
+        } else {
+            for (Map.Entry<JComponent, Color> e : coresOriginais.entrySet()) e.getKey().setBackground(e.getValue());
+            coresOriginais.clear();
+            for (Map.Entry<JComponent, Color> e : coresOriginaisTexto.entrySet()) e.getKey().setForeground(e.getValue());
+            coresOriginaisTexto.clear();
+        }
+        getContentPane().repaint();
+    }
+
+    private void pintarPaineis(JComponent c) {
+        if (c instanceof JPanel || c instanceof JSplitPane || c instanceof JViewport || c == getContentPane()) {
+            coresOriginais.put(c, c.isBackgroundSet() ? c.getBackground() : null);
+            c.setBackground(COR_CREDIARIO);
+        }
+        for (Component x : c.getComponents()) {
+            // botões, campos, tabelas e listas continuam com as cores deles
+            if (x instanceof JPanel || x instanceof JSplitPane || x instanceof JTabbedPane) {
+                pintarPaineis((JComponent) x);
+            } else if (x instanceof JScrollPane) {
+                JViewport vp = ((JScrollPane) x).getViewport();
+                if (vp != null && vp.getView() instanceof JPanel) pintarPaineis(vp);   // painel com rolagem (não tabela)
+            } else if (x == lblTotalVenda) {
+                // TOTAL azul não aparece no vermelho: fica branco enquanto for crediário
+                coresOriginaisTexto.put(lblTotalVenda, lblTotalVenda.getForeground());
+                lblTotalVenda.setForeground(Color.WHITE);
+            }
+        }
+    }
+
+    private final Map<JComponent, Color> coresOriginaisTexto = new java.util.IdentityHashMap<>();
 
     private void focarPrimeiroDocumento() {
         if (blocoDocumento != null && blocoDocumento.isVisible()) btnDocNfce.requestFocusInWindow();
@@ -608,6 +700,7 @@ public class TelaRecebimentoCheckout extends JDialog {
         for (int i = 0; i < btnPagamento.length; i++) {
             if (btnPagamento[i] != null) btnPagamento[i].setBackground(i == idx ? COR_SELECIONADO : COR_BOTAO);
         }
+        aplicarCorCrediario(idx == 2);   // 1.36.0
         blocoDocumento.setVisible(true);
         blocoDocumento.revalidate();
         blocoDocumento.repaint();

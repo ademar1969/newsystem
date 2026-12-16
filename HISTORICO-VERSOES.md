@@ -9,6 +9,16 @@ A cada entrega: suba o número em `Versao.java` (e no `<version>` do `pom.xml`) 
 
 ---
 
+## 1.36.0 — 16/12/2026
+
+- **Converter em Orçamento** (tela de vendas, acima do "Finalizar Venda"): quando o cliente desiste da venda que está sendo digitada, os itens vão para um orçamento ABERTO (quantidade e preço da tela) e **voltam para o estoque** pelo mesmo caminho do F1 (ficha Kardex "Retorno PDV", documento "ORÇAMENTO Nº"). Pede confirmação e deixa a tela livre para outra venda.
+  - Se a venda tinha vindo de um orçamento, **o mesmo orçamento volta a ficar ABERTO**, com as alterações feitas no caixa (itens incluídos no caixa entram nele). Numa conversão parcial, o orçamento de origem também volta a ABERTO.
+  - Só para a venda em digitação: venda já finalizada continua pelo cancelamento de vendas.
+- **Pedidos Finalizados — busca pelo número**: campo "Pedido Nº" + **Buscar** (ou Enter), ao lado do "Faturar Bonif.". Mostra só aquele pedido na lista, de qualquer data, já selecionado (duplo clique / Enter / Faturar Bonif. funcionam como antes). Se não existir, avisa. **Atualizar** volta à lista do período.
+- **Crediário com senha do operador** (tela de recebimento, F12): ao clicar em **F7 Crediário** o sistema pede a senha do **operador logado** (só a dele; a de outro usuário ou de administrador não vale). Sem a senha certa, a venda não vai para o crediário. A senha é pedida uma vez por venda.
+  - Com o crediário escolhido, **a tela fica vermelha** (o TOTAL fica branco); escolhendo outra forma de pagamento, as cores voltam ao normal.
+- Pedido de chopp e cascos da Kremer (TelaPedidoKremer) e script de backup no pen drive.
+
 ## 1.35.0 — 10/12/2026
 
 - **Devolução de compra — pedido de devolução** (Faturamento > Outras opções > Devolução de compra):

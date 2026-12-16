@@ -64,6 +64,39 @@ public class VendaFinalizadaDAO {
         return lista;
     }
 
+    /**
+     * 1.36.0: um pedido pelo número, de qualquer data (mesmo formato de linha de listarVendas).
+     * Devolve null se o pedido não existir.
+     */
+    public static Object[] buscarVenda(long idVenda) {
+        try (Connection conn = obterConexao()) {
+            String colId = getColunaId(conn);
+            String situacao = cancelamento.CancelamentoRepository.garantirEstruturaSilencioso(conn)
+                    ? "CASE WHEN " + cancelamento.CancelamentoRepository.condicaoCancelado("") + " THEN 'CANCELADO' ELSE 'FINALIZADO' END"
+                    : "'FINALIZADO'";
+            String sql = "SELECT " + colId + " AS id_pedido, data_venda, nome_cliente, valor_total, forma_pagamento, " +
+                    situacao + " AS situacao FROM vendas WHERE " + colId + " = ?";
+            try (PreparedStatement st = conn.prepareStatement(sql)) {
+                st.setLong(1, idVenda);
+                try (ResultSet rs = st.executeQuery()) {
+                    if (rs.next()) {
+                        return new Object[]{
+                                rs.getLong("id_pedido"),
+                                rs.getTimestamp("data_venda"),
+                                rs.getString("nome_cliente"),
+                                rs.getDouble("valor_total"),
+                                rs.getString("forma_pagamento"),
+                                rs.getString("situacao")
+                        };
+                    }
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("Erro ao buscar o pedido " + idVenda + ": " + e.getMessage());
+        }
+        return null;
+    }
+
     /** Dados do cabeçalho da venda (todas as colunas da tabela vendas). */
     public static Map<String, Object> buscarCabecalho(long idVenda) {
         Map<String, Object> dados = new LinkedHashMap<>();

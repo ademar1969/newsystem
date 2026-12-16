@@ -281,16 +281,25 @@ public class SistemaVendasSAPExtendido extends SistemaVendasSAP {
     private void ajustarRodapeTotal(Container painelBotoes) {
         Container pai = painelBotoes.getParent();
         if (lblTotalPedido == null || pai == null || lblTotalPedido.getParent() != pai
-                || !(pai.getLayout() instanceof BorderLayout)) return;
-        final BorderLayout bl = (BorderLayout) pai.getLayout();
+                || !(pai.getLayout() instanceof BorderLayout)) {
+            // rodapé diferente do esperado: o Converter em Orçamento vai junto dos outros botões
+            if (btnConverterOrcamento != null && btnConverterOrcamento.getParent() == null) painelBotoes.add(btnConverterOrcamento, 0);
+            return;
+        }
+        // 1.36.0: linha de cima do rodapé: o TOTAL (quando não cabe ao lado dos botões) à esquerda
+        // e o "Converter em Orçamento" à direita
+        final JPanel linhaDeCima = new JPanel(new BorderLayout(8, 0));
+        linhaDeCima.setOpaque(false);
+        if (btnConverterOrcamento != null) linhaDeCima.add(btnConverterOrcamento, BorderLayout.EAST);
+        pai.add(linhaDeCima, BorderLayout.NORTH);
         final Runnable ajustar = () -> {
             int precisa = lblTotalPedido.getPreferredSize().width + painelBotoes.getPreferredSize().width + 20;
             boolean cabe = pai.getWidth() <= 0 || pai.getWidth() >= precisa;
-            Object lugar = bl.getConstraints(lblTotalPedido);
-            Object quer = cabe ? BorderLayout.WEST : BorderLayout.NORTH;
-            if (quer.equals(lugar)) return;
-            pai.remove(lblTotalPedido);
-            pai.add(lblTotalPedido, quer);
+            boolean emCima = lblTotalPedido.getParent() == linhaDeCima;
+            if (cabe != emCima) return;
+            lblTotalPedido.getParent().remove(lblTotalPedido);
+            if (cabe) pai.add(lblTotalPedido, BorderLayout.WEST);
+            else linhaDeCima.add(lblTotalPedido, BorderLayout.WEST);
             pai.revalidate();
             pai.repaint();
         };
@@ -1329,8 +1338,98 @@ public class SistemaVendasSAPExtendido extends SistemaVendasSAP {
             if (painel.getComponent(i) == btnRemover) { pos = i; break; }
         }
         painel.add(btnNova, pos);
+
+        // 1.36.0: cliente desistiu da compra: a venda em digitação vira orçamento.
+        // Fica na linha de cima, à direita (ver ajustarRodapeTotal): na linha dos botões não cabe em 1366 px.
+        btnConverterOrcamento = new JButton("Converter em Orçamento");
+        estilarBotao(btnConverterOrcamento, new Color(150, 90, 20));
+        btnConverterOrcamento.setToolTipText("O cliente desistiu: guarda os itens num orçamento (para reabrir depois) "
+                + "e devolve tudo ao estoque");
+        btnConverterOrcamento.addActionListener(e -> converterVendaEmOrcamento());
         painel.revalidate();
         painel.repaint();
+    }
+
+    /**
+     * 1.36.0: o cliente desistiu da venda que está sendo digitada. Os itens vão para um orçamento
+     * (o mesmo de onde a venda veio, se for o caso), o estoque volta pelo mesmo caminho do F1 e a tela fica limpa.
+     */
+    private JButton btnConverterOrcamento;
+
+    private void converterVendaEmOrcamento() {
+        JTable tabela = localizarTabelaItens(getContentPane());
+        if (tabela != null && tabela.isEditing() && tabela.getCellEditor() != null) {
+            tabela.getCellEditor().stopCellEditing();
+        }
+        int qtdItens = tableModelItens != null ? tableModelItens.getRowCount() : 0;
+        if (qtdItens == 0) {
+            JOptionPane.showMessageDialog(this, "Não há itens na venda para converter em orçamento.",
+                    "Converter em Orçamento", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        // grava a tela na pre_vendas antes (é dela que saem os itens e as quantidades baixadas)
+        if (!salvarPreVendaNoBanco()) {
+            JOptionPane.showMessageDialog(this, "Não foi possível gravar a venda atual no banco. Nada foi alterado.",
+                    "Converter em Orçamento", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        double total = 0;
+        for (int i = 0; i < qtdItens; i++) {
+            try { total += Double.parseDouble(tableModelItens.getValueAt(i, 6).toString().replace(",", ".")); }
+            catch (Exception ignored) { }
+        }
+        String cliente = txtCliNome != null && !txtCliNome.getText().trim().isEmpty()
+                ? txtCliNome.getText().trim() : (nomeClienteSelecionado == null ? "" : nomeClienteSelecionado);
+        int r = JOptionPane.showConfirmDialog(this,
+                "Converter esta venda em ORÇAMENTO?\n\n"
+                        + "Cliente: " + (cliente.isEmpty() ? "-" : cliente) + "\n"
+                        + qtdItens + " item(ns) - R$ " + String.format("%,.2f", total) + "\n\n"
+                        + "Os itens ficam guardados no orçamento (para reabrir depois), voltam para o estoque\n"
+                        + "e a tela fica livre para uma nova venda.",
+                "Converter em Orçamento", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+        if (r != JOptionPane.YES_OPTION) return;
+
+        String clienteId = txtCliCodigo != null && !txtCliCodigo.getText().trim().isEmpty()
+                ? txtCliCodigo.getText().trim() : String.valueOf(idClienteSelecionadoVenda);
+        String usuario = txtOperador != null && !txtOperador.getText().trim().isEmpty()
+                ? txtOperador.getText().trim() : usuarioLogado;
+        orcamento.OrcamentoRepository.PreVendaConvertida res;
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        try {
+            res = new orcamento.OrcamentoRepository().converterPreVendaEmOrcamento(ipTerminalLocal, clienteId, cliente, usuario);
+        } catch (Exception ex) {
+            ex.printStackTrace();
+            JOptionPane.showMessageDialog(this, "Não foi possível converter em orçamento:\n" + ex.getMessage()
+                    + "\n\nNada foi alterado.", "Converter em Orçamento", JOptionPane.ERROR_MESSAGE);
+            return;
+        } finally {
+            setCursor(Cursor.getDefaultCursor());
+        }
+
+        // tela limpa (o banco já foi atualizado: não regrava a pré-venda)
+        limparAgendaEquipamentos();
+        quantidadesAnterioresGrid.clear();
+        precosOriginaisGrid.clear();
+        sincronizandoBanco = true;
+        try {
+            tableModelItens.setRowCount(0);
+        } finally {
+            sincronizandoBanco = false;
+        }
+        atualizarTotalVenda();
+        recarregarGridMateriaisEstoque();
+        carregarPreVendasAtivasDoBanco();
+        carregarClientePadrao();
+
+        JOptionPane.showMessageDialog(this,
+                (res.reaberto
+                        ? "A venda tinha vindo do ORÇAMENTO Nº " + res.orcamentoId + ": ele voltou a ficar ABERTO, com os itens da tela."
+                        : "ORÇAMENTO Nº " + res.orcamentoId + " criado com os itens da venda.")
+                        + (res.origemReaberta ? "\nO orçamento de origem Nº " + res.origemId + " também voltou a ficar ABERTO." : "")
+                        + "\n\n" + res.itens + " item(ns) devolvido(s) ao estoque.\n"
+                        + "Para retomar, abra o orçamento no módulo de Orçamentos e converta em venda.",
+                "Converter em Orçamento", JOptionPane.INFORMATION_MESSAGE);
+        focarPesquisaProduto();
     }
 
     public void cancelarPreVendaEEstornarEstoque(String ipTerminal, String codCliente, java.sql.Timestamp dataHora) {

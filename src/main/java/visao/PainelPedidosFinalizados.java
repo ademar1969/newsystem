@@ -20,6 +20,7 @@ public class PainelPedidosFinalizados extends JPanel {
     private final DefaultTableModel modelo;
     private final JTable grid;
     private final JComboBox<String> cbPeriodo;
+    private final JTextField txtNumero;
 
     private static final String[] PERIODOS = {"Hoje", "Últimos 7 dias", "Últimos 30 dias"};
     private static final int[] DIAS = {1, 7, 30};
@@ -39,12 +40,24 @@ public class PainelPedidosFinalizados extends JPanel {
         btnFaturar.setBackground(new Color(110, 50, 150));
         btnFaturar.setForeground(Color.WHITE);
         btnFaturar.addActionListener(e -> faturarSemValor());
-        JPanel direita0 = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
-        direita0.add(btnFaturar);
-        direita0.add(btnAtualizar);
-        JPanel topo = new JPanel(new BorderLayout(4, 0));
-        topo.add(cbPeriodo, BorderLayout.CENTER);
-        topo.add(direita0, BorderLayout.EAST);
+        // 1.36.0: busca pelo número do pedido (de qualquer data), ao lado do Faturar Bonif.
+        txtNumero = new JTextField(5);
+        txtNumero.setToolTipText("Número do pedido: digite e tecle Enter (ou clique em Buscar)");
+        txtNumero.addActionListener(e -> buscarPorNumero());
+        JButton btnBuscar = botao("Buscar", "Mostra na lista o pedido com este número (de qualquer data)");
+        btnBuscar.addActionListener(e -> buscarPorNumero());
+        // linha 1: período + Atualizar; linha 2: Nº do pedido + Buscar, ao lado do Faturar Bonif.
+        JPanel linha1 = new JPanel(new BorderLayout(4, 0));
+        linha1.add(cbPeriodo, BorderLayout.CENTER);
+        linha1.add(btnAtualizar, BorderLayout.EAST);
+        JPanel linha2 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        linha2.add(new JLabel("Pedido Nº"));
+        linha2.add(txtNumero);
+        linha2.add(btnBuscar);
+        linha2.add(btnFaturar);
+        JPanel topo = new JPanel(new GridLayout(2, 1, 0, 3));
+        topo.add(linha1);
+        topo.add(linha2);
         add(topo, BorderLayout.NORTH);
 
         // Grade
@@ -148,36 +161,71 @@ public class PainelPedidosFinalizados extends JPanel {
 
             @Override protected void done() {
                 try {
-                    List<Object[]> vendas = get();
-                    documentos = docs;
-                    modelo.setRowCount(0);
-                    double soma = 0;
-                    int ativos = 0, cancelados = 0;
-                    for (Object[] v : vendas) {
-                        java.util.Date data = (java.util.Date) v[1];
-                        double valor = (Double) v[3];
-                        boolean cancelado = v.length > 5 && "CANCELADO".equals(v[5]);
-                        if (cancelado) {
-                            cancelados++;
-                        } else {
-                            soma += valor;
-                            ativos++;
-                        }
-                        DocumentoFiscalPedido doc = docs.get((Long) v[0]);
-                        modelo.addRow(new Object[]{
-                                v[0],
-                                data != null ? fmt.format(data) : "",
-                                (cancelado ? "[CANCELADO] " : "") + v[2],
-                                String.format("%,.2f", valor),
-                                doc == null ? "" : doc.curto()
-                        });
-                    }
-                    // resumo "N pedidos / R$" retirado da tela (a pedido do usuário)
+                    preencher(get(), docs, fmt);
                 } catch (Exception e) {
                     System.err.println("[Pedidos Finalizados] Erro ao carregar: " + e.getMessage());
                 }
             }
         }.execute();
+    }
+
+    /** Mostra as vendas na grade (lista do período ou o pedido buscado pelo número). */
+    private void preencher(List<Object[]> vendas, java.util.Map<Long, DocumentoFiscalPedido> docs, SimpleDateFormat fmt) {
+        documentos = docs;
+        modelo.setRowCount(0);
+        for (Object[] v : vendas) {
+            java.util.Date data = (java.util.Date) v[1];
+            double valor = (Double) v[3];
+            boolean cancelado = v.length > 5 && "CANCELADO".equals(v[5]);
+            DocumentoFiscalPedido doc = docs.get((Long) v[0]);
+            modelo.addRow(new Object[]{
+                    v[0],
+                    data != null ? fmt.format(data) : "",
+                    (cancelado ? "[CANCELADO] " : "") + (v[2] == null ? "" : v[2]),
+                    String.format("%,.2f", valor),
+                    doc == null ? "" : doc.curto()
+            });
+        }
+        // resumo "N pedidos / R$" retirado da tela (a pedido do usuário)
+    }
+
+    /**
+     * 1.36.0: busca o pedido pelo número digitado e mostra só ele na grade, já selecionado
+     * (duplo clique / Enter / Faturar Bonif. funcionam como na lista). "Atualizar" volta à lista do período.
+     */
+    private void buscarPorNumero() {
+        String txt = txtNumero.getText().replaceAll("[^0-9]", "");
+        if (txt.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Digite o número do pedido.", "Buscar pedido", JOptionPane.INFORMATION_MESSAGE);
+            txtNumero.requestFocusInWindow();
+            return;
+        }
+        long numero;
+        try {
+            numero = Long.parseLong(txt);
+        } catch (NumberFormatException e) {
+            JOptionPane.showMessageDialog(this, "Número de pedido inválido.", "Buscar pedido", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        try {
+            Object[] venda = VendaFinalizadaDAO.buscarVenda(numero);
+            if (venda == null) {
+                JOptionPane.showMessageDialog(this, "Pedido " + numero + " não encontrado.", "Buscar pedido",
+                        JOptionPane.WARNING_MESSAGE);
+                txtNumero.selectAll();
+                txtNumero.requestFocusInWindow();
+                return;
+            }
+            java.util.List<Long> ids = new java.util.ArrayList<>();
+            ids.add(numero);
+            preencher(java.util.Collections.singletonList(venda), DocumentoFiscalPedido.localizarVarios(ids),
+                    new SimpleDateFormat("dd/MM HH:mm"));
+            grid.setRowSelectionInterval(0, 0);
+            grid.requestFocusInWindow();
+        } finally {
+            setCursor(Cursor.getDefaultCursor());
+        }
     }
 
     private Long idSelecionado() {
