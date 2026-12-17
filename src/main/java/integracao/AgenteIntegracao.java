@@ -245,6 +245,9 @@ public final class AgenteIntegracao {
                         // 1.34.0: Manufatura (fabrica de cerveja) para consulta no Painel (so quando muda; so lojas que usam)
                         String fab = ManufaturaIntegracao.sincronizar(svc);
                         if (fab != null) s.linhas.add(fab);
+                        // 1.37.0: compras em aberto do crediario para a tela Crediario do Painel (so quando muda)
+                        String cred = CrediarioIntegracao.sincronizar(svc);
+                        if (cred != null) s.linhas.add(cred);
                         // 1.33.0: inventario (contagem) feito no Painel de Gestao -> estoque desta loja + saldo de volta no Painel
                         try {
                             s.linhas.addAll(svc.sincronizarInventarios());

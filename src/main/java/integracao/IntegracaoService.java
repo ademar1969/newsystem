@@ -621,6 +621,8 @@ public class IntegracaoService {
         if (emp != null) rel.add(emp);
         String equip = EquipamentosIntegracao.sincronizar(this);
         if (equip != null) rel.add(equip);
+        String cred = CrediarioIntegracao.sincronizar(this);   // 1.37.0: compras em aberto do crediario
+        if (cred != null) rel.add(cred);
         return rel;
     }
 }

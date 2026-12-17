@@ -83,6 +83,13 @@ APLICATIVO DE CONSULTA (substitui o app_inovar em ASP)
   Endereço /app no servidor IntegraNuvem. Entra com CNPJ + usuário + senha.
   Painel, faturamento, estoque das filiais, troca de senha; o admin também tem Usuários e Filiais.
 
+CREDIÁRIO (1.37.0, para a tela Crediário do Painel 1.18.0 - só consulta)
+  CrediarioIntegracao.java lê o crediario_movimento (DEBITO = compra, CREDITO = pagamento), abate os pagamentos
+  das compras mais antigas de cada cliente e manda só as COMPRAS EM ABERTO (cliente, CPF/CNPJ, telefone, pedido,
+  data, valor e quanto falta) pela rota crediario/gravar. Venda à vista lançada na ficha (forma "A VISTA") fica de
+  fora. Vai a lista inteira, só quando muda (hash HASH_CREDIARIO_NUVEM no int_config); na nuvem troca a da loja.
+  Painel antigo responde "Operação desconhecida" e o envio é ignorado sem erro.
+
 SINCRONIZAÇÃO AUTOMÁTICA
   a) Com o módulo aberto: aba 5 > "Sincronizar automático a cada N min".
   b) Sem abrir o sistema (Agendador de Tarefas do Windows), um .bat na pasta do sistema, por exemplo:

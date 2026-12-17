@@ -9,6 +9,13 @@ A cada entrega: suba o número em `Versao.java` (e no `<version>` do `pom.xml`) 
 
 ---
 
+## 1.37.0 — 17/12/2026
+
+- **Crediário no Painel de Gestão**: a sincronização com a nuvem agora manda as **compras em aberto do crediário** desta loja, para a tela nova **Crediário** do Painel (lista de clientes devedores, com filtro de período). Precisa do Painel 1.18.0.
+  - Os pagamentos abatem primeiro as compras mais antigas do cliente; vai para a nuvem só o que falta pagar de cada compra (cliente, CPF/CNPJ, telefone, pedido, data e valor).
+  - Venda à vista lançada na ficha do cliente não entra (não é crediário).
+  - Só é enviado quando muda. Nada é alterado no crediário da loja.
+
 ## 1.36.3 — 16/12/2026
 
 - **Correção: atualização que baixava mas continuava na versão anterior.** A troca do arquivo agora espera até **3 minutos** o sistema fechar (antes eram 60 segundos) e, se algo travar o fechamento, o sistema é encerrado à força para liberar o arquivo.

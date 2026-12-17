@@ -572,6 +572,11 @@ public class RepositorioIntegrador {
         chamar("manufatura/gravar", obj("dados", dados));
     }
 
+    /** 1.37.0: compras em aberto do crediario desta loja (troca a lista anterior) - so consulta no Painel (servidor 1.18.0). */
+    public void enviarCrediario(List<Object> abertos) throws Exception {
+        chamar("crediario/gravar", obj("abertos", new ArrayList<Object>(abertos)));
+    }
+
     /** 1.17.0: clientes incluidos/alterados nesta loja (servidor 1.7.0). Devolve quantos foram gravados. */
     public int enviarClientes(List<Map<String, Object>> clientes) throws Exception {
         Object r = chamar("clientes/enviar", obj("clientes", new ArrayList<Object>(clientes)));
