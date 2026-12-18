@@ -255,7 +255,7 @@ public class NumeracaoRepository {
                 while (rs.next()) {
                     Alteracao a = new Alteracao();
                     a.id = rs.getLong("id");
-                    a.data = rs.getTimestamp("data_alteracao");
+                    a.data = util.DataBanco.ler(rs, "data_alteracao");
                     a.tipo = nv(rs.getString("tipo"));
                     a.modelo = nv(rs.getString("modelo")).trim();
                     a.serie = rs.getInt("serie");

@@ -348,7 +348,7 @@ public class GerenciadorRelatorios {
                             boolean ehCrediario = rs.getBoolean("eh_crediario");
                             String statusCrediario = ehCrediario ? "SIM" : "NÃO";
 
-                            Timestamp ts = rs.getTimestamp("data_venda");
+                            Timestamp ts = util.DataBanco.ler(rs, "data_venda");
                             String dataVendaFormatada = ts != null ? new SimpleDateFormat("dd/MM/yyyy HH:mm").format(ts) : "-";
 
                             model.addRow(new Object[]{
@@ -655,7 +655,7 @@ public class GerenciadorRelatorios {
                 model.addRow(new Object[]{
                         rs.getString("numero_nfe"),
                         rs.getString("serie"),
-                        rs.getTimestamp("data_emissao"),
+                        util.DataBanco.ler(rs, "data_emissao"),
                         rs.getString("cliente_nome"),
                         String.format("R$ %,.2f", rs.getDouble("valor_total")),
                         rs.getString("status")
@@ -683,7 +683,7 @@ public class GerenciadorRelatorios {
                 model.addRow(new Object[]{
                         rs.getString("numero_nfce"),
                         rs.getInt("num_caixa"),
-                        rs.getTimestamp("data_emissao"),
+                        util.DataBanco.ler(rs, "data_emissao"),
                         rs.getString("chave_acesso"),
                         String.format("R$ %,.2f", rs.getDouble("valor_total")),
                         rs.getString("status")
@@ -826,14 +826,14 @@ public class GerenciadorRelatorios {
         Runnable buscarAcao = () -> {
             model.setRowCount(0);
             String termo = txtFiltro.getText().trim();
-            String sql = "SELECT cm.id, cm.data_movimento, c.nome, cm.tipo_transacao, cm.id_venda, cm.valor, cm.forma_pagamento, cm.usuario, cm.observacao " +
+            String sql = "SELECT cm.id_movimento, cm.data_movimento, c.nome, cm.tipo_transacao, cm.id_venda, cm.valor, cm.forma_pagamento, cm.usuario, cm.observacao " +
                     "FROM crediario_movimento cm " +
                     "JOIN cadastro c ON c.id = cm.id_cliente ";
 
             if (!termo.isEmpty()) {
                 sql += "WHERE c.id = ? OR c.nome LIKE ? ";
             }
-            sql += "ORDER BY cm.id DESC";
+            sql += "ORDER BY cm.id_movimento DESC";
 
             try (Connection conn = obterConexao();
                  PreparedStatement stmt = conn.prepareStatement(sql)) {
@@ -848,8 +848,8 @@ public class GerenciadorRelatorios {
                 ResultSet rs = stmt.executeQuery();
                 while (rs.next()) {
                     model.addRow(new Object[]{
-                            rs.getInt("id"),
-                            rs.getTimestamp("data_movimento"),
+                            rs.getInt("id_movimento"),
+                            util.DataBanco.ler(rs, "data_movimento"),
                             rs.getString("nome").toUpperCase(),
                             rs.getString("tipo_transacao"),
                             rs.getObject("id_venda") != null ? rs.getLong("id_venda") : "-",
@@ -892,7 +892,7 @@ public class GerenciadorRelatorios {
                 "CASE WHEN /*CANCELADO*/ THEN 'PEDIDO CANCELADO' WHEN eh_crediario = 1 THEN 'CREDIÁRIO' ELSE 'À VISTA' END AS tipo_reg " +
                 "FROM vendas WHERE id_cliente = ? " +
                 "UNION ALL " +
-                "SELECT cm.id AS id_transacao, cm.data_movimento AS data_mov, 'MOV. CREDIARIO' AS origem, " +
+                "SELECT cm.id_movimento AS id_transacao, cm.data_movimento AS data_mov, 'MOV. CREDIARIO' AS origem, " +
                 "cm.forma_pagamento, cm.valor AS valor_total, cm.tipo_transacao AS tipo_reg " +
                 "FROM crediario_movimento cm WHERE cm.id_cliente = ? AND cm.id_venda IS NULL " +
                 "ORDER BY data_mov DESC";
@@ -909,7 +909,7 @@ public class GerenciadorRelatorios {
                 while (rs.next()) {
                     model.addRow(new Object[]{
                             rs.getLong("id_transacao"),
-                            rs.getTimestamp("data_mov"),
+                            util.DataBanco.ler(rs, "data_mov"),
                             rs.getString("origem"),
                             rs.getString("forma_pagamento"),
                             String.format("R$ %,.2f", rs.getDouble("valor_total")),

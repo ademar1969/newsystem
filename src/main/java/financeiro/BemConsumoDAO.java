@@ -191,7 +191,7 @@ public class BemConsumoDAO {
                 + "FROM bem_consumo_mov WHERE bem_id = ? ORDER BY data DESC, id DESC LIMIT 1000")) {
             ps.setInt(1, bemId);
             try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) l.add(new Object[]{rs.getTimestamp(1), rs.getString(2), rs.getBigDecimal(3), rs.getBigDecimal(4), rs.getBigDecimal(5),
+                while (rs.next()) l.add(new Object[]{util.DataBanco.ler(rs, 1), rs.getString(2), rs.getBigDecimal(3), rs.getBigDecimal(4), rs.getBigDecimal(5),
                         nv(rs.getString(6)), nv(rs.getString(7)), nv(rs.getString(8))});
             }
         }

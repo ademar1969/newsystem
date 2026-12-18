@@ -100,7 +100,7 @@ public class ConsultaEntradaRepository {
                 while (rs.next()) {
                     NotaLancada n = new NotaLancada();
                     n.id = rs.getInt("ID_NOTA_ENTRADA");
-                    n.dataEntrada = rs.getTimestamp("DATA_ENTRADA");
+                    n.dataEntrada = util.DataBanco.ler(rs, "DATA_ENTRADA");
                     n.dataEmissao = rs.getDate("DATA_EMISSAO");
                     n.numero = rs.getInt("NUMERO");
                     n.serie = rs.getInt("SERIE");
@@ -180,7 +180,7 @@ public class ConsultaEntradaRepository {
         it.idNota = rs.getInt("ID_NOTA_ENTRADA");
         it.numeroNota = rs.getInt("NUMERO");
         it.fornecedor = nv(rs.getString("NOME_FORNECEDOR"));
-        it.dataEntrada = rs.getTimestamp("DATA_ENTRADA");
+        it.dataEntrada = util.DataBanco.ler(rs, "DATA_ENTRADA");
         it.nItem = rs.getInt("N_ITEM");
         it.descricaoNota = nv(rs.getString("DESCRICAO"));
         it.acao = nv(rs.getString("ACAO"));

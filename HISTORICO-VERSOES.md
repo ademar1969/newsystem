@@ -9,6 +9,12 @@ A cada entrega: suba o número em `Versao.java` (e no `<version>` do `pom.xml`) 
 
 ---
 
+## 1.37.1 — 18/12/2026
+
+- **Datas e horas dos relatórios**: apareciam com **3 horas a menos** do que foi gravado. Agora mostram a hora certa, também nas vendas antigas. Vale para vendas, pedido em A4, NF-e/NFC-e, segunda via do cupom, cancelamentos, devoluções, estoque, entrada de notas, faturamento, financeiro e crediário. Nada foi alterado no banco.
+- **Extrato do crediário** e **histórico do cliente devedor** (Central de Relatórios): voltaram a abrir (davam erro de coluna).
+- **Painel de Gestão**: vendas, crediário e movimentos de estoque passam a ir com a hora certa. O envio completo regrava as vendas dos últimos 60 dias.
+
 ## 1.37.0 — 17/12/2026
 
 - **Crediário no Painel de Gestão**: a sincronização com a nuvem agora manda as **compras em aberto do crediário** desta loja, para a tela nova **Crediário** do Painel (lista de clientes devedores, com filtro de período). Precisa do Painel 1.18.0.

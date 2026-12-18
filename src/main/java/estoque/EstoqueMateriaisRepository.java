@@ -174,7 +174,7 @@ public class EstoqueMateriaisRepository {
                     "SELECT saldo_posterior FROM estoque_movimento WHERE controle = ? AND data_hora < ? "
                             + "ORDER BY data_hora DESC, id DESC LIMIT 1")) {
                 ps.setInt(1, controle);
-                ps.setTimestamp(2, new Timestamp(inicio.getTime()));
+                util.DataBanco.definir(ps, 2, new Timestamp(inicio.getTime()));
                 try (ResultSet rs = ps.executeQuery()) {
                     if (rs.next()) antes = rs.getDouble(1);
                 }
@@ -183,7 +183,7 @@ public class EstoqueMateriaisRepository {
                     "SELECT * FROM estoque_movimento WHERE controle = ? AND data_hora >= ? AND data_hora < DATE_ADD(?, INTERVAL 1 DAY) "
                             + "ORDER BY data_hora, id")) {
                 ps.setInt(1, controle);
-                ps.setTimestamp(2, new Timestamp(inicio.getTime()));
+                util.DataBanco.definir(ps, 2, new Timestamp(inicio.getTime()));
                 ps.setDate(3, new java.sql.Date(fim.getTime()));
                 try (ResultSet rs = ps.executeQuery()) {
                     while (rs.next()) f.movimentos.add(lerMovimento(rs));
@@ -220,7 +220,7 @@ public class EstoqueMateriaisRepository {
                     + "WHERE p.controle = m.controle) AS saldo_hoje FROM estoque_movimento m WHERE m.data_hora >= ? "
                     + "AND m.data_hora < DATE_ADD(?, INTERVAL 1 DAY)");
             List<Object> par = new ArrayList<>();
-            par.add(new Timestamp(inicio.getTime()));
+            par.add(new Timestamp(inicio.getTime()).toLocalDateTime());
             par.add(new java.sql.Date(fim.getTime()));
             if (tipo != null && !tipo.isEmpty()) { sql.append(" AND m.tipo = ?"); par.add(tipo); }
             if (usuario != null && !usuario.trim().isEmpty()) {
@@ -252,7 +252,7 @@ public class EstoqueMateriaisRepository {
     private static Movimento lerMovimento(ResultSet rs) throws SQLException {
         Movimento m = new Movimento();
         m.id = rs.getLong("id");
-        m.data = rs.getTimestamp("data_hora");
+        m.data = util.DataBanco.ler(rs, "data_hora");
         m.controle = rs.getInt("controle");
         m.descricao = nv(rs.getString("descricao"));
         m.tipo = nv(rs.getString("tipo"));

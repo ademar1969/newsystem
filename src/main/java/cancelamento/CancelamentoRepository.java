@@ -392,9 +392,9 @@ public class CancelamentoRepository {
             try (PreparedStatement ps = c.prepareStatement(sql)) {
                 ps.setInt(1, p.idCliente);
                 ps.setBigDecimal(2, p.valorTotal);
-                ps.setTimestamp(3, new Timestamp(p.data.getTime() - 15L * 60_000));
-                ps.setTimestamp(4, new Timestamp(p.data.getTime() + 15L * 60_000));
-                ps.setTimestamp(5, p.data);
+                util.DataBanco.definir(ps, 3, new Timestamp(p.data.getTime() - 15L * 60_000));
+                util.DataBanco.definir(ps, 4, new Timestamp(p.data.getTime() + 15L * 60_000));
+                util.DataBanco.definir(ps, 5, p.data);
                 try (ResultSet rs = ps.executeQuery()) {
                     if (rs.next()) {
                         String t = nv(rs.getString(2));
@@ -560,7 +560,7 @@ public class CancelamentoRepository {
                                 + "admin_autorizador_2, usuario, ip_terminal, itens) VALUES (?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         Statement.RETURN_GENERATED_KEYS)) {
                     ps.setLong(1, p.id);
-                    ps.setTimestamp(2, p.data);
+                    util.DataBanco.definir(ps, 2, p.data);
                     ps.setInt(3, p.idCliente);
                     ps.setString(4, corta(p.nomeCliente, 120));
                     ps.setBigDecimal(5, p.valorTotal);
@@ -638,7 +638,7 @@ public class CancelamentoRepository {
     private Pedido lerCabecalho(ResultSet rs) throws SQLException {
         Pedido p = new Pedido();
         p.id = rs.getLong("id_venda");
-        p.data = rs.getTimestamp("data_venda");
+        p.data = util.DataBanco.ler(rs, "data_venda");
         p.idCliente = rs.getInt("id_cliente");
         p.nomeCliente = nv(rs.getString("nome_cliente"));
         p.valorTotal = nz(rs.getBigDecimal("valor_total")).setScale(2, RoundingMode.HALF_UP);
@@ -653,7 +653,7 @@ public class CancelamentoRepository {
         Cancelamento x = new Cancelamento();
         x.id = rs.getLong("id");
         x.vendaId = rs.getLong("venda_id");
-        x.data = rs.getTimestamp("data_cancelamento");
+        x.data = util.DataBanco.ler(rs, "data_cancelamento");
         x.idCliente = rs.getInt("id_cliente");
         x.nomeCliente = nv(rs.getString("nome_cliente"));
         x.valorTotal = nz(rs.getBigDecimal("valor_total"));

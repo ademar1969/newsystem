@@ -344,7 +344,7 @@ public class FaturamentoRepository {
                     while (rs.next()) {
                         PedidoFat p = new PedidoFat();
                         p.idVenda = rs.getLong("id_venda");
-                        p.data = rs.getTimestamp("data_venda");
+                        p.data = util.DataBanco.ler(rs, "data_venda");
                         p.idCliente = rs.getInt("id_cliente");
                         p.nomeCliente = nv(rs.getString("nome_cliente"));
                         p.valorTotal = nz(rs.getBigDecimal("valor_total")).setScale(2, RoundingMode.HALF_UP);
@@ -451,9 +451,9 @@ public class FaturamentoRepository {
                     if (p.temDocumento() || p.data == null) continue;
                     ps.setInt(1, p.idCliente);
                     ps.setBigDecimal(2, p.valorTotal);
-                    ps.setTimestamp(3, new Timestamp(p.data.getTime() - 15L * 60_000));
-                    ps.setTimestamp(4, new Timestamp(p.data.getTime() + 15L * 60_000));
-                    ps.setTimestamp(5, p.data);
+                    util.DataBanco.definir(ps, 3, new Timestamp(p.data.getTime() - 15L * 60_000));
+                    util.DataBanco.definir(ps, 4, new Timestamp(p.data.getTime() + 15L * 60_000));
+                    util.DataBanco.definir(ps, 5, p.data);
                     try (ResultSet rs = ps.executeQuery()) {
                         while (rs.next()) {
                             int idPed = rs.getInt(1);
@@ -891,7 +891,7 @@ public class FaturamentoRepository {
                         n.caminhoPdf = nv(rs.getString("CAMINHO_PDF"));
                         n.usuario = nv(rs.getString("USUARIO"));
                         n.total = nz(rs.getBigDecimal("VALOR_TOTAL"));
-                        n.data = rs.getTimestamp("DATA_AUTORIZACAO") != null ? rs.getTimestamp("DATA_AUTORIZACAO") : rs.getTimestamp("DATA_CRIACAO");
+                        n.data = util.DataBanco.ler(rs, "DATA_AUTORIZACAO") != null ? util.DataBanco.ler(rs, "DATA_AUTORIZACAO") : util.DataBanco.ler(rs, "DATA_CRIACAO");
                         lista.add(n);
                     }
                 }
@@ -956,7 +956,7 @@ public class FaturamentoRepository {
                 BigDecimal v = rs.getBigDecimal("VALOR_NOTA");
                 if (v == null) v = rs.getBigDecimal("VALOR_PEDIDO");
                 n.total = nz(v);
-                n.data = rs.getTimestamp("DATA_EMISSAO");
+                n.data = util.DataBanco.ler(rs, "DATA_EMISSAO");
                 n.modelo = modelo;
                 lista.add(n);
             }

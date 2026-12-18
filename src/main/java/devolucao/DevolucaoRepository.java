@@ -148,7 +148,7 @@ public class DevolucaoRepository {
                     if (rs.next()) {
                         p = new Pedido();
                         p.id = rs.getLong("id");
-                        p.data = rs.getTimestamp("data_venda");
+                        p.data = util.DataBanco.ler(rs, "data_venda");
                         p.idCliente = rs.getInt("id_cliente");
                         p.nomeCliente = nv(rs.getString("nome_cliente"));
                         p.valorTotal = nz(rs.getBigDecimal("valor_total"));
@@ -469,7 +469,7 @@ public class DevolucaoRepository {
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     MovCredito m = new MovCredito();
-                    m.data = rs.getTimestamp("data_mov");
+                    m.data = util.DataBanco.ler(rs, "data_mov");
                     m.tipo = nv(rs.getString("tipo"));
                     m.valor = nz(rs.getBigDecimal("valor"));
                     m.devolucaoId = rs.getLong("devolucao_id");
@@ -490,13 +490,13 @@ public class DevolucaoRepository {
                      + "TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM quantidade)),' (',destino,')') SEPARATOR '; ') "
                      + "FROM devolucao_item i WHERE i.devolucao_id = d.id) AS itens FROM devolucao d "
                      + "WHERE d.data_devolucao >= ? AND d.data_devolucao < DATE_ADD(?, INTERVAL 1 DAY) ORDER BY d.data_devolucao DESC")) {
-            ps.setTimestamp(1, new Timestamp(ini.getTime()));
+            util.DataBanco.definir(ps, 1, new Timestamp(ini.getTime()));
             ps.setDate(2, new java.sql.Date(fim.getTime()));
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     Devolucao d = new Devolucao();
                     d.id = rs.getLong("id");
-                    d.data = rs.getTimestamp("data_devolucao");
+                    d.data = util.DataBanco.ler(rs, "data_devolucao");
                     d.vendaId = rs.getLong("venda_id");
                     d.idCliente = rs.getInt("id_cliente");
                     d.nomeCliente = nv(rs.getString("nome_cliente"));

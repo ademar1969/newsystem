@@ -150,7 +150,7 @@ public class ProdutoComprarRepository {
                     if (comFornecedor) {
                         it.ultimoFornecedor = nv(rs.getString("ult_fornecedor")).trim();
                         it.ultimoCusto = rs.getBigDecimal("ult_custo");
-                        it.ultimaEntrada = rs.getTimestamp("ult_entrada");
+                        it.ultimaEntrada = util.DataBanco.ler(rs, "ult_entrada");
                     }
                     l.add(it);
                 }
@@ -223,10 +223,10 @@ public class ProdutoComprarRepository {
         it.quantidade = rs.getBigDecimal("quantidade");
         it.observacao = nv(rs.getString("observacao"));
         it.status = nv(rs.getString("status"));
-        it.marcadoEm = rs.getTimestamp("marcado_em");
+        it.marcadoEm = util.DataBanco.ler(rs, "marcado_em");
         it.marcadoPor = nv(rs.getString("marcado_por"));
         it.origem = nv(rs.getString("origem"));
-        it.compradoEm = rs.getTimestamp("comprado_em");
+        it.compradoEm = util.DataBanco.ler(rs, "comprado_em");
         it.compradoPor = nv(rs.getString("comprado_por"));
         if (comEstoqueAtual) {
             BigDecimal e = rs.getBigDecimal("estoque_atual");

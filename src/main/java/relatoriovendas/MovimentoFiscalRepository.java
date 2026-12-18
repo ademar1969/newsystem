@@ -286,7 +286,7 @@ public class MovimentoFiscalRepository {
 
     private static void ler(Connection c, String sql, Timestamp t, Map<Integer, BigDecimal> m) {
         try (PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setTimestamp(1, t);
+            util.DataBanco.definir(ps, 1, t);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) if (rs.getBigDecimal(2) != null) m.put(rs.getInt(1), rs.getBigDecimal(2));
             }
@@ -306,8 +306,8 @@ public class MovimentoFiscalRepository {
                 + "WHERE n.DATA_ENTRADA >= ? AND n.DATA_ENTRADA < ? ORDER BY n.DATA_ENTRADA, n.ID_NOTA_ENTRADA, i.N_ITEM";
         java.util.Set<Integer> notas = new java.util.HashSet<>();
         try (PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setTimestamp(1, ini);
-            ps.setTimestamp(2, fimExcl);
+            util.DataBanco.definir(ps, 1, ini);
+            util.DataBanco.definir(ps, 2, fimExcl);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     notas.add(rs.getInt(1));
@@ -316,7 +316,7 @@ public class MovimentoFiscalRepository {
                     if (p == null) { itensSemProduto++; continue; }
                     Mov m = new Mov();
                     m.tipo = "ENTRADA";
-                    m.data = rs.getTimestamp(6);
+                    m.data = util.DataBanco.ler(rs, 6);
                     m.numero = rs.getInt(2) + (rs.getInt(3) > 0 ? "/" + rs.getInt(3) : "");
                     String forn = nv(rs.getString(4));
                     m.participante = forn.isEmpty() ? nv(rs.getString(5)) : forn;
@@ -357,8 +357,8 @@ public class MovimentoFiscalRepository {
                 + "AND n.DATA_EMISSAO >= ? AND n.DATA_EMISSAO < ? ORDER BY n.DATA_EMISSAO, n.NUMERO";
         List<Nota> notas = new ArrayList<>();
         try (PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setTimestamp(1, ini);
-            ps.setTimestamp(2, fimExcl);
+            util.DataBanco.definir(ps, 1, ini);
+            util.DataBanco.definir(ps, 2, fimExcl);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     Nota n = new Nota();
@@ -368,7 +368,7 @@ public class MovimentoFiscalRepository {
                     n.serie = rs.getInt(4);
                     n.numero = rs.getInt(5);
                     n.chave = nv(rs.getString(6));
-                    n.data = rs.getTimestamp(7);
+                    n.data = util.DataBanco.ler(rs, 7);
                     String nome = nv(rs.getString("NOME_FAT"));
                     if (nome.isEmpty()) nome = nv(rs.getString("NOME_CAD"));
                     if (nome.isEmpty()) nome = nv(rs.getString(8));

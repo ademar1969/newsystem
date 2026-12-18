@@ -519,7 +519,7 @@ public class RepositorioFilial {
         ml.controle = rs.getInt("CONTROLE");
         ml.produtoNovo = rs.getInt("PRODUTO_NOVO") == 1;
         Modelos.Movimento m = ml.m;
-        m.data = rs.getTimestamp("DATA_MOVIMENTO");
+        m.data = util.DataBanco.ler(rs, "DATA_MOVIMENTO");
         m.filial = rs.getInt("COD_FILIAL");
         m.chave = nv(rs.getString("CHAVE"));
         m.descricao = nv(rs.getString("DESCRICAO"));
@@ -742,7 +742,7 @@ public class RepositorioFilial {
                     while (rs.next()) {
                         Map<String, Object> v = new LinkedHashMap<>();
                         v.put("id", rs.getLong("id"));
-                        java.sql.Timestamp t = rs.getTimestamp("quando");
+                        java.sql.Timestamp t = util.DataBanco.ler(rs, "quando");
                         v.put("dataHora", t == null ? null : t.toString().replaceFirst("\\.0$", ""));
                         v.put("cliente", corta(nv(rs.getString("cliente")), 120));
                         v.put("usuario", corta(nv(rs.getString("usuario")), 60));

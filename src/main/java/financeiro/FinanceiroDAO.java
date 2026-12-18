@@ -694,7 +694,7 @@ public class FinanceiroDAO {
         t.origemId = rs.getInt("origem_id");
         t.observacao = nv(rs.getString("observacao"));
         t.usuario = nv(rs.getString("usuario"));
-        Timestamp cr = rs.getTimestamp("criado_em");
+        Timestamp cr = util.DataBanco.ler(rs, "criado_em");
         t.criadoEm = cr;
         try {
             t.planoContaId = rs.getInt("plano_conta_id");

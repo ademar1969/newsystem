@@ -157,7 +157,7 @@ final class EstoqueAgente {
                             tp.contains("INVENT") ? "Contagem" : tp.contains("ENTRADA") ? "Entrada" : tp,
                             fmt(rs.getDouble("saldo_anterior")), fmt(rs.getDouble("saldo_posterior")), fmt(rs.getDouble("quantidade")),
                             rs.getString("unidade") == null ? "" : rs.getString("unidade").trim(),
-                            aut, rs.getTimestamp("data_hora") == null ? "" : hm.format(rs.getTimestamp("data_hora"))});
+                            aut, util.DataBanco.ler(rs, "data_hora") == null ? "" : hm.format(util.DataBanco.ler(rs, "data_hora"))});
                 }
             }
         }

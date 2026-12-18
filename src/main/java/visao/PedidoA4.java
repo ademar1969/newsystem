@@ -156,7 +156,7 @@ public class PedidoA4 {
                     p.formaPagamento = texto(rs, cols, "forma_pagamento");
                     p.vendedor = texto(rs, cols, "usuario", "vendedor", "operador");
                     p.total = numero(rs, cols, "valor_total", "total");
-                    if (cols.contains("data_venda")) p.data = rs.getTimestamp("data_venda");
+                    if (cols.contains("data_venda")) p.data = util.DataBanco.ler(rs, "data_venda");
                 }
             }
             if (p.data == null) p.data = new Timestamp(System.currentTimeMillis());

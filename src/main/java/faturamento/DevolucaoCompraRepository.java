@@ -119,8 +119,8 @@ public class DevolucaoCompraRepository {
                     n.numero = rs.getInt(5);
                     n.cnpjFornecedor = nv(rs.getString(6)).replaceAll("\\D", "");
                     n.nomeFornecedor = nv(rs.getString(7)).trim();
-                    n.emissao = rs.getTimestamp(8);
-                    n.entrada = rs.getTimestamp(9);
+                    n.emissao = util.DataBanco.ler(rs, 8);
+                    n.entrada = util.DataBanco.ler(rs, 9);
                     n.valorProdutos = nz(rs.getBigDecimal(10));
                     n.valorTotal = nz(rs.getBigDecimal(11));
                     n.origem = nv(rs.getString(12));
@@ -567,7 +567,7 @@ public class DevolucaoCompraRepository {
                 d.fornecedor = nv(rs.getString(8));
                 d.cnpj = nv(rs.getString(9));
                 d.valor = nz(rs.getBigDecimal(10));
-                d.data = rs.getTimestamp(11);
+                d.data = util.DataBanco.ler(rs, 11);
                 d.motivo = nv(rs.getString(12));
                 d.pdf = nv(rs.getString(13));
                 d.idNotaEntrada = rs.getInt(14);

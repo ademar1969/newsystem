@@ -113,7 +113,7 @@ public class EntradaRepository {
             ps.setInt(4, inteiro(n.serie));
             ps.setInt(5, inteiro(n.numero));
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? String.valueOf(rs.getTimestamp(1)) : null;
+                return rs.next() ? String.valueOf(util.DataBanco.ler(rs, 1)) : null;
             }
         }
     }
@@ -124,7 +124,7 @@ public class EntradaRepository {
                 "SELECT DATA_ENTRADA FROM notas_entrada WHERE CHAVE = ? LIMIT 1")) {
             ps.setString(1, chave);
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? String.valueOf(rs.getTimestamp(1)) : null;
+                return rs.next() ? String.valueOf(util.DataBanco.ler(rs, 1)) : null;
             }
         }
     }

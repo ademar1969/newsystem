@@ -336,7 +336,7 @@ public class TelaConfiguracaoEmail extends JDialog {
                     + "FROM email_enviado ORDER BY DATA DESC LIMIT 300");
                  ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    mHist.addRow(new Object[]{rs.getTimestamp(1) == null ? "" : f.format(rs.getTimestamp(1)), rs.getString(2),
+                    mHist.addRow(new Object[]{util.DataBanco.ler(rs, 1) == null ? "" : f.format(util.DataBanco.ler(rs, 1)), rs.getString(2),
                             rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8)});
                 }
             }

@@ -322,7 +322,7 @@ public class KitEquipamentoRepository {
                     a.descricao = nv(rs.getString(5));
                     a.clienteId = nv(rs.getString(6));
                     a.clienteNome = nv(rs.getString(7));
-                    a.data = rs.getTimestamp(8);
+                    a.data = util.DataBanco.ler(rs, 8);
                     a.usuario = nv(rs.getString(9));
                     l.add(a);
                 }

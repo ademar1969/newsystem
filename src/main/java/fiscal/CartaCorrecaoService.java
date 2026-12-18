@@ -123,7 +123,7 @@ public class CartaCorrecaoService {
                 k.usuario = nv(rs.getString("USUARIO"));
                 k.caminhoXml = nv(rs.getString("CAMINHO_XML"));
                 k.caminhoPdf = nv(rs.getString("CAMINHO_PDF"));
-                k.data = rs.getTimestamp("DATA");
+                k.data = util.DataBanco.ler(rs, "DATA");
                 l.add(k);
             }
         }

@@ -335,8 +335,8 @@ public class PedidoFabricaRepository {
                     p.status = rs.getString("status");
                     p.usuario = rs.getString("usuario");
                     p.obs = rs.getString("obs");
-                    p.data = rs.getTimestamp("data");
-                    p.dataRecebido = rs.getTimestamp("data_recebido");
+                    p.data = util.DataBanco.ler(rs, "data");
+                    p.dataRecebido = util.DataBanco.ler(rs, "data_recebido");
                     p.devolucaoAceita = rs.getBoolean("devolucao_aceita");
                 }
             }

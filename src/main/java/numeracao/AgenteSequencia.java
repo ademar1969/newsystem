@@ -373,7 +373,7 @@ public final class AgenteSequencia {
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     String st = rs.getString(2) == null ? "" : rs.getString(2).trim().toUpperCase();
-                    notas.put(rs.getInt(1), new Object[]{st, rs.getInt(3), nvl(rs.getString(4)).trim(), rs.getTimestamp(5), nvl(rs.getString(6))});
+                    notas.put(rs.getInt(1), new Object[]{st, rs.getInt(3), nvl(rs.getString(4)).trim(), util.DataBanco.ler(rs, 5), nvl(rs.getString(6))});
                     if ("AUTORIZADA".equals(st)) s.maiorAutorizado = Math.max(s.maiorAutorizado, rs.getInt(1));
                     s.maiorUsado = Math.max(s.maiorUsado, rs.getInt(1));
                 }
@@ -675,8 +675,8 @@ public final class AgenteSequencia {
                 "SELECT MODELO, SERIE, NUMERO, CHAVE, STATUS FROM nfce_notas WHERE STATUS IN ('AUTORIZADA','CANCELADA') "
                         + "AND CHAVE IS NOT NULL AND LENGTH(TRIM(CHAVE)) = 44 AND DATA_EMISSAO BETWEEN ? AND ? "
                         + "ORDER BY DATA_EMISSAO DESC")) {
-            ps.setTimestamp(1, new Timestamp(inicioDoDia(de)));
-            ps.setTimestamp(2, new Timestamp(inicioDoDia(ate) + 86_400_000L - 1));
+            util.DataBanco.definir(ps, 1, new Timestamp(inicioDoDia(de)));
+            util.DataBanco.definir(ps, 2, new Timestamp(inicioDoDia(ate) + 86_400_000L - 1));
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     notas.add(new Object[]{rs.getString(1).trim(), rs.getInt(2), rs.getInt(3), rs.getString(4).trim(), rs.getString(5).trim()});
@@ -774,7 +774,7 @@ public final class AgenteSequencia {
                 try (ResultSet rs = ps.executeQuery()) {
                     SimpleDateFormat f = new SimpleDateFormat("dd/MM HH:mm");
                     while (rs.next()) {
-                        l.add(f.format(rs.getTimestamp(1)) + "  " + ("55".equals(rs.getString(2)) ? "NF-e " : "NFC-e ") + rs.getInt(4)
+                        l.add(f.format(util.DataBanco.ler(rs, 1)) + "  " + ("55".equals(rs.getString(2)) ? "NF-e " : "NFC-e ") + rs.getInt(4)
                                 + "/" + rs.getInt(3) + "  " + nvl(rs.getString(5)) + " -> " + nvl(rs.getString(6)) + "  [" + rs.getString(7) + "] "
                                 + nvl(rs.getString(8)) + "  (" + nvl(rs.getString(9)) + " @ " + nvl(rs.getString(10)) + ")");
                     }

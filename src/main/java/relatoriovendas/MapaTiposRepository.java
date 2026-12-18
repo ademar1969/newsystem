@@ -310,8 +310,8 @@ public class MapaTiposRepository {
                 + "WHERE n.DATA_ENTRADA >= ? AND n.DATA_ENTRADA < ? ORDER BY n.DATA_ENTRADA, n.NUMERO, i.N_ITEM";
         Map<Integer, Doc> docs = new LinkedHashMap<>();
         try (PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setTimestamp(1, ini);
-            ps.setTimestamp(2, fimExcl);
+            util.DataBanco.definir(ps, 1, ini);
+            util.DataBanco.definir(ps, 2, fimExcl);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     // Item "IGNORAR" (nao entrou no estoque, ex.: agua que nao e cadastrada como produto) ENTRA aqui:
@@ -334,7 +334,7 @@ public class MapaTiposRepository {
                         d.numero = String.valueOf(rs.getInt(2));
                         String forn = nv(rs.getString(3));
                         d.nome = forn.isEmpty() ? nv(rs.getString(4)) : forn;
-                        d.data = rs.getTimestamp(5);
+                        d.data = util.DataBanco.ler(rs, 5);
                         d.valor = nz(rs.getBigDecimal(6));
                         docs.put(rs.getInt(1), d);
                     }
@@ -361,8 +361,8 @@ public class MapaTiposRepository {
                 + "AND n.DATA_EMISSAO >= ? AND n.DATA_EMISSAO < ? ORDER BY n.MODELO, n.NUMERO";
         List<Object[]> lista = new ArrayList<>();   // {Nota, status}
         try (PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setTimestamp(1, ini);
-            ps.setTimestamp(2, fimExcl);
+            util.DataBanco.definir(ps, 1, ini);
+            util.DataBanco.definir(ps, 2, fimExcl);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     MovimentoFiscalRepository.Nota n = new MovimentoFiscalRepository.Nota();
@@ -372,7 +372,7 @@ public class MapaTiposRepository {
                     n.serie = rs.getInt(4);
                     n.numero = rs.getInt(5);
                     n.chave = nv(rs.getString(6));
-                    n.data = rs.getTimestamp(7);
+                    n.data = util.DataBanco.ler(rs, 7);
                     String nome = nv(rs.getString("NOME_FAT"));
                     if (nome.isEmpty()) nome = nv(rs.getString("NOME_CAD"));
                     if (nome.isEmpty()) nome = nv(rs.getString(8));

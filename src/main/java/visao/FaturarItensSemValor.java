@@ -547,7 +547,7 @@ public class FaturarItensSemValor extends JDialog {
                     if (pd == null) {
                         pd = new Pendente();
                         pd.idVenda = id;
-                        pd.data = rs.getTimestamp("data_venda");
+                        pd.data = util.DataBanco.ler(rs, "data_venda");
                         String nome = rs.getString("nome_cliente");
                         pd.cliente = nome == null ? "" : nome.trim();
                         mapa.put(id, pd);

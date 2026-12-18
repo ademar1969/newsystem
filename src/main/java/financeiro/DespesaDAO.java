@@ -81,7 +81,7 @@ public class DespesaDAO {
             try (PreparedStatement ps = c.prepareStatement("SELECT id, criado_em, usuario FROM despesa WHERE chave = ? AND status = 'LANCADA'")) {
                 ps.setString(1, chave);
                 try (ResultSet rs = ps.executeQuery()) {
-                    if (rs.next()) return "já foi lançada como despesa nº " + rs.getInt(1) + " em " + Fmt.dataHora(rs.getTimestamp(2))
+                    if (rs.next()) return "já foi lançada como despesa nº " + rs.getInt(1) + " em " + Fmt.dataHora(util.DataBanco.ler(rs, 2))
                             + " por " + nv(rs.getString(3));
                 }
             }
@@ -195,7 +195,7 @@ public class DespesaDAO {
         d.status = nv(rs.getString("status"));
         d.usuario = nv(rs.getString("usuario"));
         try { d.tipoTexto = nv(rs.getString("tipo_texto")); } catch (Exception ignorado) { }
-        d.criadoEm = rs.getTimestamp("criado_em");
+        d.criadoEm = util.DataBanco.ler(rs, "criado_em");
         return d;
     }
 

@@ -680,7 +680,7 @@ public class NfceRepository {
                         r.idNota = rs.getInt("ID_NOTA");
                         r.numero = rs.getInt("NUMERO");
                         r.serie = rs.getInt("SERIE");
-                        r.data = rs.getTimestamp("DATA_EMISSAO");
+                        r.data = util.DataBanco.ler(rs, "DATA_EMISSAO");
                         r.idPedido = rs.getInt("ID_PEDIDO");
                         r.cpf = rs.getString("CPF_CNPJ_DEST");
                         r.chave = rs.getString("CHAVE");
@@ -711,7 +711,7 @@ public class NfceRepository {
                     cp.serie = rs.getInt("SERIE");
                     cp.chave = nv(rs.getString("CHAVE"));
                     cp.protocolo = nv(rs.getString("PROTOCOLO"));
-                    java.sql.Timestamp t = rs.getTimestamp("DATA_EMISSAO");
+                    java.sql.Timestamp t = util.DataBanco.ler(rs, "DATA_EMISSAO");
                     if (t != null) cp.dataEmissao = t.toLocalDateTime();
                     cp.cpfCnpj = nv(rs.getString("CPF_CNPJ_DEST"));
                     cp.idPedido = rs.getInt("ID_PEDIDO");
@@ -786,7 +786,7 @@ public class NfceRepository {
                         r.idNota = rs.getInt("ID_NOTA");
                         r.numero = rs.getInt("NUMERO");
                         r.serie = rs.getInt("SERIE");
-                        r.data = rs.getTimestamp("DATA_EMISSAO");
+                        r.data = util.DataBanco.ler(rs, "DATA_EMISSAO");
                         r.idPedido = rs.getInt("ID_PEDIDO");
                         r.cpf = rs.getString("CPF_CNPJ_DEST");
                         r.chave = rs.getString("CHAVE");
@@ -839,7 +839,7 @@ public class NfceRepository {
                         r.idNota = rs.getInt(1);
                         try { r.numero = Integer.parseInt(nv(rs.getString(2)).replaceAll("[^0-9]", "")); } catch (Exception e) { r.numero = 0; }
                         try { r.serie = Integer.parseInt(nv(rs.getString(3)).replaceAll("[^0-9]", "")); } catch (Exception e) { r.serie = 1; }
-                        r.data = rs.getTimestamp(4);
+                        r.data = util.DataBanco.ler(rs, 4);
                         r.idPedido = rs.getInt(5);
                         r.chave = rs.getString(6);
                         r.total = total;

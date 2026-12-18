@@ -469,7 +469,7 @@ public class GerencialDAO {
                                 RegistroDre x = new RegistroDre();
                                 x.tipo = "V";
                                 x.preVendaId = rs.getInt(1);
-                                x.data = rs.getTimestamp(2);
+                                x.data = util.DataBanco.ler(rs, 2);
                                 x.vencimento = x.data;
                                 x.pessoa = rs.getString(3);
                                 x.documento = "Pedido " + x.preVendaId;
@@ -483,7 +483,7 @@ public class GerencialDAO {
                                 RegistroDre x = new RegistroDre();
                                 x.tipo = "C";
                                 x.preVendaId = rs.getInt(1);
-                                x.data = rs.getTimestamp(2);
+                                x.data = util.DataBanco.ler(rs, 2);
                                 x.vencimento = x.data;
                                 x.pessoa = rs.getString(3);
                                 x.documento = "Pedido " + x.preVendaId;

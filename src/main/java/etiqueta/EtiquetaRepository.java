@@ -214,7 +214,7 @@ public class EtiquetaRepository {
                     while (rs.next()) {
                         Lote x = new Lote();
                         x.lote = rs.getString("lote");
-                        x.data = rs.getTimestamp("data");
+                        x.data = util.DataBanco.ler(rs, "data");
                         x.usuario = nv(rs.getString("usuario"));
                         x.origem = nv(rs.getString("origem"));
                         x.itens = rs.getInt("itens");
@@ -272,7 +272,7 @@ public class EtiquetaRepository {
         Registro r = new Registro();
         r.id = rs.getLong("id");
         r.lote = nv(rs.getString("lote"));
-        r.data = rs.getTimestamp("data");
+        r.data = util.DataBanco.ler(rs, "data");
         r.usuario = nv(rs.getString("usuario"));
         r.estacao = nv(rs.getString("estacao"));
         r.origem = nv(rs.getString("origem"));

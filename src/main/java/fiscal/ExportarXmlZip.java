@@ -338,8 +338,8 @@ public final class ExportarXmlZip {
         try (Connection c = util.Conexao.getConexao(); PreparedStatement ps = c.prepareStatement(
                 "SELECT MODELO, SERIE, NUMERO, CHAVE FROM nfce_notas WHERE STATUS IN ('AUTORIZADA','CANCELADA') "
                         + "AND CHAVE IS NOT NULL AND DATA_EMISSAO >= ? AND DATA_EMISSAO < ? ORDER BY MODELO, SERIE, NUMERO")) {
-            ps.setTimestamp(1, new Timestamp(ini.getTimeInMillis()));
-            ps.setTimestamp(2, new Timestamp(fim.getTimeInMillis()));
+            util.DataBanco.definir(ps, 1, new Timestamp(ini.getTimeInMillis()));
+            util.DataBanco.definir(ps, 2, new Timestamp(fim.getTimeInMillis()));
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     String modelo = rs.getString(1).trim();

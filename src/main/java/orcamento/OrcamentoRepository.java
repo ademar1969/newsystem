@@ -631,7 +631,7 @@ public class OrcamentoRepository {
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
                     r = ("55".equals(nvl(rs.getString(1)).trim()) ? "NF-e " : "NFC-e ") + rs.getInt(2)
-                            + (rs.getTimestamp(3) != null ? " - " + df.format(rs.getTimestamp(3)) : "");
+                            + (util.DataBanco.ler(rs, 3) != null ? " - " + df.format(util.DataBanco.ler(rs, 3)) : "");
                 }
             }
         } catch (SQLException e) {
@@ -647,7 +647,7 @@ public class OrcamentoRepository {
                         boolean nfe = "NFE".equalsIgnoreCase(nvl(rs.getString(1)).trim());
                         String num = nvl(nfe ? rs.getString(2) : rs.getString(3)).trim();
                         r = (nfe ? "NF-e " : "NFC-e ") + num
-                                + (rs.getTimestamp(4) != null ? " - " + df.format(rs.getTimestamp(4)) : "");
+                                + (util.DataBanco.ler(rs, 4) != null ? " - " + df.format(util.DataBanco.ler(rs, 4)) : "");
                     }
                 }
             } catch (SQLException e) {
@@ -660,7 +660,7 @@ public class OrcamentoRepository {
             try (PreparedStatement ps = c.prepareStatement("SELECT DATA_HORA_FINALIZACAO FROM pedidos_finalizados WHERE ID_PEDIDO = ?")) {
                 ps.setInt(1, idPedido);
                 try (ResultSet rs = ps.executeQuery()) {
-                    if (rs.next() && rs.getTimestamp(1) != null) r += " - " + df.format(rs.getTimestamp(1));
+                    if (rs.next() && util.DataBanco.ler(rs, 1) != null) r += " - " + df.format(util.DataBanco.ler(rs, 1));
                 }
             } catch (SQLException e) {
                 r += dataConv;

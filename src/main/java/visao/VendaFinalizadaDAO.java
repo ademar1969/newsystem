@@ -49,7 +49,7 @@ public class VendaFinalizadaDAO {
                     while (rs.next()) {
                         lista.add(new Object[]{
                                 rs.getLong("id_pedido"),
-                                rs.getTimestamp("data_venda"),
+                                util.DataBanco.ler(rs, "data_venda"),
                                 rs.getString("nome_cliente"),
                                 rs.getDouble("valor_total"),
                                 rs.getString("forma_pagamento"),
@@ -82,7 +82,7 @@ public class VendaFinalizadaDAO {
                     if (rs.next()) {
                         return new Object[]{
                                 rs.getLong("id_pedido"),
-                                rs.getTimestamp("data_venda"),
+                                util.DataBanco.ler(rs, "data_venda"),
                                 rs.getString("nome_cliente"),
                                 rs.getDouble("valor_total"),
                                 rs.getString("forma_pagamento"),

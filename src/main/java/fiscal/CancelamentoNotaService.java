@@ -188,7 +188,7 @@ public class CancelamentoNotaService {
                         n.valor = rs.getBigDecimal("VALOR_TOTAL");
                         if (n.valor == null) n.valor = rs.getBigDecimal("VALOR_FAT");
                         if (n.valor == null) n.valor = BigDecimal.ZERO;
-                        n.emissao = rs.getTimestamp("DT_AUT") != null ? rs.getTimestamp("DT_AUT") : rs.getTimestamp("DATA_EMISSAO");
+                        n.emissao = util.DataBanco.ler(rs, "DT_AUT") != null ? util.DataBanco.ler(rs, "DT_AUT") : util.DataBanco.ler(rs, "DATA_EMISSAO");
                         n.idPedidoFiscal = rs.getInt("ID_PEDIDO");
                         n.cliente = nv(rs.getString("CLIENTE"));
                         n.origem = rs.getObject("ID_FAT") != null ? "Faturamento" : "Caixa";
@@ -235,7 +235,7 @@ public class CancelamentoNotaService {
                 try (ResultSet rs = ps.executeQuery()) {
                     while (rs.next()) {
                         Registro r = new Registro();
-                        r.data = rs.getTimestamp(1);
+                        r.data = util.DataBanco.ler(rs, 1);
                         r.modelo = nv(rs.getString(2));
                         r.serie = rs.getInt(3);
                         r.numero = rs.getInt(4);

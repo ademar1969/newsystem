@@ -61,7 +61,7 @@ public class DocumentoFiscalPedido {
                         "SELECT id, id_cliente, valor_total, COALESCE(data_venda, data_hora) FROM vendas WHERE id IN (" + in + ")")) {
                     for (int k = 0; k < bloco.size(); k++) ps.setLong(k + 1, bloco.get(k));
                     try (ResultSet rs = ps.executeQuery()) {
-                        while (rs.next()) cab.put(rs.getLong(1), new Object[]{rs.getInt(2), rs.getDouble(3), rs.getTimestamp(4)});
+                        while (rs.next()) cab.put(rs.getLong(1), new Object[]{rs.getInt(2), rs.getDouble(3), util.DataBanco.ler(rs, 4)});
                     }
                 }
             }
@@ -168,9 +168,9 @@ public class DocumentoFiscalPedido {
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setInt(1, cliente);
             ps.setDouble(2, total);
-            ps.setTimestamp(3, new Timestamp(t - 15L * 60_000));
-            ps.setTimestamp(4, new Timestamp(t + 15L * 60_000));
-            ps.setTimestamp(5, new Timestamp(t));
+            util.DataBanco.definir(ps, 3, new Timestamp(t - 15L * 60_000));
+            util.DataBanco.definir(ps, 4, new Timestamp(t + 15L * 60_000));
+            util.DataBanco.definir(ps, 5, new Timestamp(t));
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) return null;
                 DocumentoFiscalPedido d = new DocumentoFiscalPedido();

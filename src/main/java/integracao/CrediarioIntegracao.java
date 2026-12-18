@@ -118,7 +118,7 @@ final class CrediarioIntegracao {
                     a.nome = nv(rs.getString("nome"));
                     a.telefone = nv(rs.getString("telefone"));
                     a.venda = venda;
-                    a.data = rs.getTimestamp("data_movimento");
+                    a.data = util.DataBanco.ler(rs, "data_movimento");
                     a.valor = valor;
                     a.aberto = valor;
                     if (aFavor.signum() > 0) {

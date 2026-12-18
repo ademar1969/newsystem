@@ -215,8 +215,8 @@ public class TelaNotasFiscais extends JDialog {
                 + "n.CHAVE, n.CAMINHO_PDF, n.VALOR_TOTAL FROM nfce_notas n WHERE n.DATA_EMISSAO >= ? AND n.DATA_EMISSAO < ? "
                 + (status == null ? "" : "AND n.STATUS = ? ") + "ORDER BY n.DATA_EMISSAO DESC";
         try (Connection c = util.Conexao.getConexao(); PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setTimestamp(1, new Timestamp(de.getTime()));
-            ps.setTimestamp(2, new Timestamp(ate.getTime() + 24L * 3600 * 1000));
+            util.DataBanco.definir(ps, 1, new Timestamp(de.getTime()));
+            util.DataBanco.definir(ps, 2, new Timestamp(ate.getTime() + 24L * 3600 * 1000));
             if (status != null) ps.setString(3, status);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
@@ -225,7 +225,7 @@ public class TelaNotasFiscais extends JDialog {
                     x.id = rs.getInt("ID_NOTA");
                     x.numero = rs.getLong("NUMERO");
                     x.serie = String.valueOf(rs.getInt("SERIE"));
-                    x.data = rs.getTimestamp("DATA_EMISSAO");
+                    x.data = util.DataBanco.ler(rs, "DATA_EMISSAO");
                     x.pedido = rs.getLong("ID_PEDIDO");
                     x.cliente = rs.getString("CPF_CNPJ_DEST") == null ? "" : DanfsePdf.doc(rs.getString("CPF_CNPJ_DEST"));
                     x.valor = rs.getBigDecimal("VALOR_TOTAL") == null ? BigDecimal.ZERO : rs.getBigDecimal("VALOR_TOTAL");

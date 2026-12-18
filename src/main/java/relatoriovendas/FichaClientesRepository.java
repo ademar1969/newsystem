@@ -164,7 +164,7 @@ public class FichaClientesRepository {
                 + (todos ? "" : "AND m.id_cliente = ? ") + "ORDER BY m.id_cliente, m.data_movimento";
         Set<Cliente> novosCred = new HashSet<>();
         try (java.sql.PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setTimestamp(1, fim);
+            util.DataBanco.definir(ps, 1, fim);
             if (!todos) ps.setInt(2, f.idCliente);
             try (java.sql.ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
@@ -181,7 +181,7 @@ public class FichaClientesRepository {
                     x.temCrediario = true;
                     boolean deb = "DEBITO".equalsIgnoreCase(RelatorioTabela.nv(rs.getString("tipo_transacao")));
                     BigDecimal v = RelatorioTabela.nz(rs.getBigDecimal("valor"));
-                    java.sql.Timestamp data = rs.getTimestamp("data_movimento");
+                    java.sql.Timestamp data = util.DataBanco.ler(rs, "data_movimento");
                     if (data != null && data.before(ini)) {
                         x.saldoAnterior = deb ? x.saldoAnterior.add(v) : x.saldoAnterior.subtract(v);
                         continue;
