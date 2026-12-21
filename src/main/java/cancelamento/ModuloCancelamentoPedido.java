@@ -71,6 +71,9 @@ public class ModuloCancelamentoPedido extends JPanel {
     private final JTextArea txtMotivo = new JTextArea(3, 40);
     private final JButton btnCancelar = new JButton("Cancelar Pedido  (2 senhas de administrador)");
     private CancelamentoRepository.Pedido selecionado;
+    private final JButton btnClonar = new JButton("Clonar para Orçamento");
+    /** Abre o orçamento criado pela clonagem (Nº do orçamento). Null = só avisa o número. */
+    private final java.util.function.LongConsumer aoClonar;
 
     // ---- historico
     private final JTextField txtHistInicio = new JTextField(8);
@@ -83,6 +86,12 @@ public class ModuloCancelamentoPedido extends JPanel {
     private final List<CancelamentoRepository.Cancelamento> historico = new ArrayList<>();
 
     public ModuloCancelamentoPedido(String usuario) {
+        this(usuario, null);
+    }
+
+    /** aoClonar: recebe o Nº do orçamento criado por "Clonar para Orçamento" (ex.: abrir a tela de Orçamentos nele). */
+    public ModuloCancelamentoPedido(String usuario, java.util.function.LongConsumer aoClonar) {
+        this.aoClonar = aoClonar;
         this.usuario = usuario == null || usuario.trim().isEmpty() ? "SISTEMA" : usuario.trim();
         setLayout(new BorderLayout());
         setBorder(new EmptyBorder(8, 8, 8, 8));
@@ -172,7 +181,14 @@ public class ModuloCancelamentoPedido extends JPanel {
         btnCancelar.setForeground(VERMELHO);
         btnCancelar.setEnabled(false);
         btnCancelar.addActionListener(e -> cancelarSelecionado());
+        btnClonar.setFont(btnClonar.getFont().deriveFont(Font.BOLD, 13f));
+        btnClonar.setForeground(new Color(90, 60, 140));
+        btnClonar.setEnabled(false);
+        btnClonar.setToolTipText("Cria um orçamento NOVO com o cliente e os itens deste pedido (também se ele estiver CANCELADO). "
+                + "Não mexe no estoque, na ficha do cliente nem no pedido.");
+        btnClonar.addActionListener(e -> clonarSelecionado());
         JPanel pBotao = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        pBotao.add(btnClonar);
         pBotao.add(btnCancelar);
         baixo.add(pBotao, BorderLayout.SOUTH);
         detalhe.add(baixo, BorderLayout.SOUTH);
@@ -243,6 +259,7 @@ public class ModuloCancelamentoPedido extends JPanel {
         if (selecionado == null) { limparDetalhe(); return; }
 
         CancelamentoRepository.Pedido p = selecionado;
+        btnClonar.setEnabled(!p.itens.isEmpty());
         lblCabecalho.setText("Pedido Nº " + p.id + "   |   " + (p.data == null ? "" : DATA_HORA.format(p.data))
                 + "   |   Cliente " + p.idCliente + " - " + p.nomeCliente
                 + "   |   " + MOEDA.format(p.valorTotal) + " (" + p.formaPagamento + (p.crediario ? " - CREDIÁRIO" : "") + ")");
@@ -285,6 +302,40 @@ public class ModuloCancelamentoPedido extends JPanel {
         txtMotivo.setText("");
         txtMotivo.setEnabled(false);
         btnCancelar.setEnabled(false);
+        btnClonar.setEnabled(false);
+    }
+
+    /** Cria um orçamento novo com o cliente e os itens do pedido selecionado (qualquer situação). */
+    private void clonarSelecionado() {
+        CancelamentoRepository.Pedido p = selecionado;
+        if (p == null) return;
+        int conf = JOptionPane.showConfirmDialog(this,
+                "Criar um ORÇAMENTO novo com o cliente e os itens do pedido Nº " + p.id + "?\n\n"
+                        + p.nomeCliente + " - " + MOEDA.format(p.valorTotal) + " - " + p.itens.size() + " item(ns)\n"
+                        + "Situação do pedido: " + p.situacaoTexto() + "\n\n"
+                        + "O pedido, o estoque e a ficha do cliente NÃO são alterados.\n"
+                        + "No orçamento você pode mudar cliente, itens e preços e depois converter em venda.",
+                "Clonar para Orçamento", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+        if (conf != JOptionPane.YES_OPTION) return;
+        java.util.Calendar val = java.util.Calendar.getInstance();
+        val.add(java.util.Calendar.DAY_OF_MONTH, orcamento.ModuloOrcamento.DIAS_VALIDADE);
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        orcamento.OrcamentoRepository.Clonagem r;
+        try {
+            r = new orcamento.OrcamentoRepository().clonarPedido(p.id, val.getTime(), usuario);
+        } catch (Exception e) {
+            erro("Não foi possível clonar o pedido " + p.id, e);
+            return;
+        } finally {
+            setCursor(Cursor.getDefaultCursor());
+        }
+        String msg = "Orçamento Nº " + r.orcamento.id + " criado a partir do pedido Nº " + p.id + ".";
+        if (!r.itensFora.isEmpty())
+            msg += "\n\nAtenção: itens não encontrados no cadastro de produtos ficaram de fora:\n" + String.join("\n", r.itensFora);
+        msg += aoClonar != null ? "\n\nA tela de Orçamentos vai abrir com ele." : "\n\nAbra em Orçamentos > Consultar Orçamentos.";
+        JOptionPane.showMessageDialog(this, msg, "Clonar para Orçamento",
+                r.itensFora.isEmpty() ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.WARNING_MESSAGE);
+        if (aoClonar != null) aoClonar.accept(r.orcamento.id);
     }
 
     private void cancelarSelecionado() {

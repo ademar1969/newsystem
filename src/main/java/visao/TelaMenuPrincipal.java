@@ -1294,7 +1294,7 @@ public class TelaMenuPrincipal extends JFrame implements financeiro.TelaPrincipa
 
     /** Cancelamento de pedido (pacote cancelamento, independente). As 2 senhas são pedidas no ato do cancelamento. */
     private void abrirCancelamentoPedido() {
-        abrirEmAba("Cancelar Pedido", () -> new cancelamento.ModuloCancelamentoPedido(usuarioLogado()));
+        abrirEmAba("Cancelar Pedido", () -> new cancelamento.ModuloCancelamentoPedido(usuarioLogado(), this::abrirOrcamentoNumero));
     }
 
     /** Carta de Correcao Eletronica da NF-e (pacote cartacorrecao). A senha de administrador e pedida no envio. */
@@ -1342,7 +1342,16 @@ public class TelaMenuPrincipal extends JFrame implements financeiro.TelaPrincipa
 
     /** Módulo de orçamentos. Ao converter um orçamento, reabre a Tela de Vendas para carregar a pré-venda. */
     private void abrirOrcamentos() {
-        abrirEmAba("Orçamentos", () -> new orcamento.ModuloOrcamento(usuarioLogado(), this::carregarOrcamentoNoPdv));
+        abrirEmAba("Orçamentos", () -> moduloOrcamento = new orcamento.ModuloOrcamento(usuarioLogado(), this::carregarOrcamentoNoPdv));
+    }
+
+    /** Tela de Orçamentos aberta por último (para abrir nela o orçamento clonado de um pedido). */
+    private orcamento.ModuloOrcamento moduloOrcamento;
+
+    /** Abre (ou seleciona) a aba Orçamentos já com o orçamento informado. */
+    private void abrirOrcamentoNumero(long idOrcamento) {
+        abrirOrcamentos();
+        if (moduloOrcamento != null) moduloOrcamento.abrirOrcamento(idOrcamento);
     }
 
     /**

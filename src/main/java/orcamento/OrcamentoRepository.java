@@ -733,6 +733,149 @@ public class OrcamentoRepository {
         }
     }
 
+    // =========================================================================
+    // CLONAR PEDIDO DE VENDA -> NOVO ORÇAMENTO
+    // =========================================================================
+    /** Resultado de clonarPedido(): o orçamento criado e os itens que ficaram de fora. */
+    public static class Clonagem {
+        public Orcamento orcamento;
+        public long pedidoId;
+        public String statusPedido = "";
+        public final List<String> itensFora = new ArrayList<>();   // produto não encontrado no cadastro
+    }
+
+    /**
+     * Cria um orçamento NOVO (ABERTO) com o cliente e os itens do pedido de venda (tabela vendas / itens_venda),
+     * em qualquer situação do pedido, inclusive CANCELADO.
+     * Não mexe no estoque, na ficha do cliente, nas notas nem no pedido: só grava o orçamento.
+     * O preço de cada item é o que foi cobrado no pedido (valor total do item / quantidade, já com desconto).
+     */
+    public Clonagem clonarPedido(long idVenda, java.util.Date validade, String usuario) throws SQLException {
+        try (Connection c = conexao()) {
+            String pk = "id";
+            try (ResultSet rs = c.getMetaData().getPrimaryKeys(c.getCatalog(), null, "vendas")) {
+                if (rs.next()) pk = rs.getString("COLUMN_NAME");
+            }
+            Clonagem r = new Clonagem();
+            r.pedidoId = idVenda;
+            Orcamento o = new Orcamento();
+            o.data = new Timestamp(System.currentTimeMillis());
+            o.validade = validade;
+            o.usuario = nvl(usuario);
+            String idCliente = "";
+            try (PreparedStatement ps = c.prepareStatement("SELECT * FROM vendas WHERE " + pk + " = ?")) {
+                ps.setLong(1, idVenda);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) throw new SQLException("Pedido " + idVenda + " não encontrado.");
+                    Set<String> cols = colunas(rs);
+                    idCliente = texto(rs, cols, "id_cliente", "cliente_id");
+                    if ("0".equals(idCliente)) idCliente = "";
+                    o.clienteNome = texto(rs, cols, "nome_cliente").toUpperCase();
+                    String st = texto(rs, cols, "status");
+                    r.statusPedido = st.isEmpty() ? "FINALIZADO" : st.toUpperCase();
+                }
+            }
+            o.clienteId = idCliente;
+            if (!idCliente.isEmpty()) lerCliente(c, idCliente, o);
+
+            try (PreparedStatement ps = c.prepareStatement("SELECT * FROM itens_venda WHERE venda_id = ? ORDER BY id")) {
+                ps.setLong(1, idVenda);
+                try (ResultSet rs = ps.executeQuery()) {
+                    Set<String> cols = colunas(rs);
+                    while (rs.next()) {
+                        String cod = texto(rs, cols, "codigo_produto");
+                        double qtd = numero(rs, cols, "quantidade");
+                        double unit = numero(rs, cols, "valor_unitario");
+                        double tot = numero(rs, cols, "valor_total");
+                        if (qtd <= 0) continue;
+                        Orcamento.Item it = new Orcamento.Item();
+                        if (!lerProduto(c, cod, it)) {
+                            r.itensFora.add(cod + " (qtd " + java.math.BigDecimal.valueOf(qtd).stripTrailingZeros().toPlainString() + ")");
+                            continue;
+                        }
+                        it.quantidade = qtd;
+                        // preço cobrado (com o desconto do item, se houve)
+                        it.precoUnitario = tot > 0 ? Math.round(tot / qtd * 100.0) / 100.0 : unit;
+                        o.itens.add(it);
+                    }
+                }
+            }
+            if (o.itens.isEmpty()) {
+                throw new SQLException("O pedido " + idVenda + " não tem itens que possam ir para o orçamento"
+                        + (r.itensFora.isEmpty() ? "." : " (produtos não encontrados: " + String.join(", ", r.itensFora) + ")."));
+            }
+            StringBuilder obs = new StringBuilder("Clonado do pedido Nº " + idVenda + " (" + r.statusPedido + ")");
+            if (!r.itensFora.isEmpty()) obs.append(". Itens não encontrados no cadastro: ").append(String.join(", ", r.itensFora));
+            o.observacoes = obs.toString();
+            if (o.clienteNome.isEmpty() && o.clienteTelefone.isEmpty()) o.clienteNome = "CLIENTE DO PEDIDO " + idVenda;
+
+            c.setAutoCommit(false);
+            try {
+                gravar(c, o);
+                c.commit();
+            } catch (SQLException | RuntimeException e) {
+                c.rollback();
+                o.id = 0;
+                throw e;
+            } finally {
+                c.setAutoCommit(true);
+            }
+            r.orcamento = o;
+            return r;
+        }
+    }
+
+    /** Nome, telefone, CPF/CNPJ e e-mail do cliente (tabela cadastro), se houver. */
+    private static void lerCliente(Connection c, String idCliente, Orcamento o) {
+        try {
+            String pk = "id";
+            try (ResultSet rs = c.getMetaData().getPrimaryKeys(c.getCatalog(), null, "cadastro")) {
+                if (rs.next()) pk = rs.getString("COLUMN_NAME");
+            }
+            try (PreparedStatement ps = c.prepareStatement("SELECT * FROM cadastro WHERE " + pk + " = ?")) {
+                ps.setString(1, idCliente);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) return;
+                    Set<String> cols = colunas(rs);
+                    String nome = texto(rs, cols, "nome", "razao_social", "nome_cliente");
+                    if (!nome.isEmpty()) o.clienteNome = nome.toUpperCase();
+                    o.clienteTelefone = texto(rs, cols, "telefone", "celular", "fone");
+                    o.clienteDoc = texto(rs, cols, "cpf_cnpj", "cnpj_cpf", "cpf", "cnpj", "documento");
+                    o.clienteEmail = texto(rs, cols, "email", "e_mail");
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("[Orçamento] Cliente " + idCliente + " do pedido: " + e.getMessage());
+        }
+    }
+
+    /** Preenche o item com o produto (controle ou código do produto, como no pedido). false se não achar. */
+    private static boolean lerProduto(Connection c, String cod, Orcamento.Item it) throws SQLException {
+        if (cod == null || cod.trim().isEmpty()) return false;
+        cod = cod.trim();
+        Integer ctrl = null;
+        try { ctrl = Integer.parseInt(cod); } catch (NumberFormatException ignore) { }
+        String sql = ctrl != null
+                ? "SELECT * FROM produtos WHERE controle = ? OR codigo_produto = ? ORDER BY (controle = ?) DESC LIMIT 1"
+                : "SELECT * FROM produtos WHERE codigo_produto = ? LIMIT 1";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            if (ctrl != null) { ps.setInt(1, ctrl); ps.setString(2, cod); ps.setInt(3, ctrl); }
+            else ps.setString(1, cod);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) return false;
+                Set<String> cols = colunas(rs);
+                try { it.controle = Integer.parseInt(texto(rs, cols, "controle", "id").trim()); } catch (Exception e) { return false; }
+                it.codigoProduto = texto(rs, cols, "codigo_produto");
+                it.descricao = texto(rs, cols, "descricao", "nome", "produto").toUpperCase();
+                String un = texto(rs, cols, "unidade");
+                it.unidade = un.isEmpty() ? "UN" : un.toUpperCase();
+                it.precoTabela = numero(rs, cols, "preco_venda", "preco", "valor");
+                it.custo = numero(rs, cols, "custo", "preco_custo");
+                return true;
+            }
+        }
+    }
+
     /** Há orçamento de conversão ABERTO com itens deste orçamento? */
     public boolean temConversaoAberta(long origemId) throws SQLException {
         try (Connection c = conexao(); PreparedStatement ps = c.prepareStatement(

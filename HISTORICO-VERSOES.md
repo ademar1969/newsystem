@@ -9,6 +9,15 @@ A cada entrega: suba o número em `Versao.java` (e no `<version>` do `pom.xml`) 
 
 ---
 
+## 1.37.2 — 21/12/2026
+
+- **Clonar pedido para orçamento**: cria um orçamento NOVO (ABERTO) com o cliente (nome, telefone, CPF/CNPJ, e-mail) e os itens de um pedido de venda, em **qualquer situação, inclusive CANCELADO**.
+  - **Cancelar Pedido**: selecione o pedido e clique em **Clonar para Orçamento**; a tela de Orçamentos abre com o orçamento criado.
+  - **Orçamentos**: botão **Clonar Pedido** (na edição e na consulta) pede o Nº do pedido.
+  - O preço de cada item é o que foi cobrado no pedido (já com o desconto do item). Produto que não existe mais no cadastro fica de fora e aparece no aviso e na observação.
+  - A observação do orçamento fica "Clonado do pedido Nº X (situação)".
+  - **Não mexe** no estoque, na ficha do cliente, nas notas nem no pedido original. O estoque só baixa quando o orçamento for convertido em venda (F9), como sempre.
+
 ## 1.37.1 — 18/12/2026
 
 - **Datas e horas dos relatórios**: apareciam com **3 horas a menos** do que foi gravado. Agora mostram a hora certa, também nas vendas antigas. Vale para vendas, pedido em A4, NF-e/NFC-e, segunda via do cupom, cancelamentos, devoluções, estoque, entrada de notas, faturamento, financeiro e crediário. Nada foi alterado no banco.

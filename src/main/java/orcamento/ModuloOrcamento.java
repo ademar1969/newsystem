@@ -379,6 +379,10 @@ public class ModuloOrcamento extends JFrame {
                 + "os itens saem do PDV, voltam ao estoque e o orçamento fica ABERTO.");
         bVoltar.addActionListener(e -> voltarParaOrcamento());
         JButton bFechar = botao("Fechar (Esc)", Color.GRAY);
+        JButton bClonar = botao("Clonar Pedido", new Color(90, 60, 140));
+        bClonar.setToolTipText("Cria um orçamento NOVO com o cliente e os itens de um pedido de venda, "
+                + "em qualquer situação (inclusive CANCELADO). Não mexe no estoque nem no pedido.");
+        bClonar.addActionListener(e -> clonarPedido());
         bNovo.addActionListener(e -> novo());
         bRemover.addActionListener(e -> removerItem());
         bSalvar.addActionListener(e -> salvar(true));
@@ -394,7 +398,7 @@ public class ModuloOrcamento extends JFrame {
         editaveis.add(bConv);
         editaveis.add(bCanc);
         JButton bEmail = email.EnvioEmail.botao("E-mail", this::documentoEmail);
-        for (JButton b : new JButton[]{bNovo, bRemover, bSalvar, bA4, b80, bEmail, bSel, bConv, bVoltar, bCanc, bFechar}) bot.add(b);
+        for (JButton b : new JButton[]{bNovo, bClonar, bRemover, bSalvar, bA4, b80, bEmail, bSel, bConv, bVoltar, bCanc, bFechar}) bot.add(b);
         return bot;
     }
 
@@ -474,7 +478,9 @@ public class ModuloOrcamento extends JFrame {
         JButton bVoltar = botao("Voltar p/ Orçamento", new Color(180, 110, 20));
         bVoltar.addActionListener(e -> { if (abrirSelecionado()) { voltarParaOrcamento(); pesquisar(); } });
         JButton bEmail = email.EnvioEmail.botao("E-mail", () -> abrirSelecionado() ? documentoEmail() : null);
-        for (JButton b : new JButton[]{bAbrir, bA4, b80, bEmail, bConv, bVoltar, bCanc}) bot.add(b);
+        JButton bClonarC = botao("Clonar Pedido", new Color(90, 60, 140));
+        bClonarC.addActionListener(e -> clonarPedido());
+        for (JButton b : new JButton[]{bClonarC, bAbrir, bA4, b80, bEmail, bConv, bVoltar, bCanc}) bot.add(b);
         raiz.add(bot, BorderLayout.SOUTH);
         return raiz;
     }
@@ -836,6 +842,74 @@ public class ModuloOrcamento extends JFrame {
         mostrar(atual);
         abas.setSelectedIndex(0);
         txtNome.requestFocusInWindow();
+    }
+
+    /** Abre o orçamento informado na aba de edição (usado pela clonagem no Cancelamento de Pedido). */
+    public void abrirOrcamento(long id) {
+        if (alterado && !atual.itens.isEmpty() && Orcamento.ABERTO.equals(atual.status) && atual.id != id) {
+            int r = JOptionPane.showConfirmDialog(this, "O orçamento atual tem alterações não salvas.\nSalvar antes?",
+                    "Abrir orçamento " + id, JOptionPane.YES_NO_CANCEL_OPTION);
+            if (r == JOptionPane.CANCEL_OPTION || r == JOptionPane.CLOSED_OPTION) return;
+            if (r == JOptionPane.YES_OPTION && !salvar(false)) return;
+        }
+        try {
+            Orcamento o = repo.carregar(id);
+            if (o == null) { aviso("Orçamento " + id + " não encontrado."); return; }
+            atual = o;
+            senhasAutorizadas = visao.ControlePreco.senhasNoAutorizador(o.autorizadoPor);
+            mostrar(o);
+            abas.setSelectedIndex(0);
+        } catch (Exception e) {
+            erro("Não foi possível abrir o orçamento " + id, e);
+        }
+    }
+
+    /** Pergunta o Nº do pedido de venda e cria um orçamento novo com o cliente e os itens dele. */
+    private void clonarPedido() {
+        String n = JOptionPane.showInputDialog(this,
+                "Nº do pedido de venda para clonar\n(qualquer situação, inclusive CANCELADO):",
+                "Clonar pedido para orçamento", JOptionPane.QUESTION_MESSAGE);
+        if (n == null) return;
+        n = n.replaceAll("\\D", "");
+        if (n.isEmpty()) { aviso("Informe o número do pedido."); return; }
+        clonarPedido(Long.parseLong(n));
+    }
+
+    /**
+     * Cria um orçamento novo a partir do pedido de venda e abre ele na tela para alterar.
+     * Também é chamado pelo Cancelamento de Pedido.
+     */
+    public void clonarPedido(long idVenda) {
+        if (alterado && !atual.itens.isEmpty() && Orcamento.ABERTO.equals(atual.status)) {
+            int r = JOptionPane.showConfirmDialog(this, "O orçamento atual tem alterações não salvas.\nSalvar antes?",
+                    "Clonar pedido", JOptionPane.YES_NO_CANCEL_OPTION);
+            if (r == JOptionPane.CANCEL_OPTION || r == JOptionPane.CLOSED_OPTION) return;
+            if (r == JOptionPane.YES_OPTION && !salvar(false)) return;
+        }
+        int ok = JOptionPane.showConfirmDialog(this,
+                "Criar um orçamento NOVO com o cliente e os itens do pedido Nº " + idVenda + "?\n\n"
+                        + "O pedido, o estoque e a ficha do cliente NÃO são alterados.",
+                "Clonar pedido para orçamento", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+        if (ok != JOptionPane.YES_OPTION) return;
+        Calendar val = Calendar.getInstance();
+        val.add(Calendar.DAY_OF_MONTH, DIAS_VALIDADE);
+        try {
+            OrcamentoRepository.Clonagem r = repo.clonarPedido(idVenda, val.getTime(), usuario);
+            Orcamento o = repo.carregar(r.orcamento.id);
+            atual = o != null ? o : r.orcamento;
+            senhasAutorizadas = 0;
+            mostrar(atual);
+            abas.setSelectedIndex(0);
+            String msg = "Orçamento Nº " + atual.id + " criado a partir do pedido Nº " + idVenda
+                    + " (" + r.statusPedido + ").\nAltere o que precisar e salve (F5).";
+            if (!r.itensFora.isEmpty())
+                msg += "\n\nAtenção: itens não encontrados no cadastro de produtos ficaram de fora:\n"
+                        + String.join("\n", r.itensFora);
+            JOptionPane.showMessageDialog(this, msg, "Clonar pedido", r.itensFora.isEmpty()
+                    ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.WARNING_MESSAGE);
+        } catch (Exception e) {
+            erro("Não foi possível clonar o pedido " + idVenda, e);
+        }
     }
 
     /** Passa os campos da tela para o orçamento e valida. */
